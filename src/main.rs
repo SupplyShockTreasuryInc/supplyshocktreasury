@@ -31,7 +31,10 @@ button.copy:hover, a.btn:hover, button.btn:hover { background:rgba(197,160,89,.1
 .ops { display:flex; flex-wrap:wrap; gap:10px; margin-top:12px; }
 .chip { border:1px solid var(--line); border-radius:4px; padding:8px 12px; color:var(--muted); font-size:13.5px; }
 .chip b { color:var(--gold); font-weight:700; }
-.warn { border:1px solid var(--gold); background:rgba(197,160,89,.08); border-radius:6px; padding:12px 14px; margin:12px 0; color:var(--text); }
+.alert { display:flex; gap:14px; align-items:flex-start; border:1px solid #e6c200; background:rgba(230,194,0,.12); border-radius:6px; padding:14px 16px; margin:16px 0; }
+.tri { color:#f5d400; font-size:32px; line-height:1; flex:0 0 auto; }
+.alert h2 { margin:0 0 6px; color:#f5d400; letter-spacing:.04em; font-size:18px; }
+.alert p { margin:6px 0 0; color:var(--text); font-size:14.5px; line-height:1.5; }
 label { display:block; margin:12px 0 4px; color:var(--gold); font-size:13px; letter-spacing:.04em; }
 input[type=text], input[type=email], select { width:100%; background:#08192c; color:var(--text); border:1px solid var(--line); border-radius:4px; padding:8px 10px; font-family:inherit; font-size:14px; }
 .check { display:flex; gap:10px; align-items:flex-start; margin:10px 0; color:var(--muted); }
@@ -202,10 +205,12 @@ fn App() -> impl IntoView {
                 </div>
             </section>
 
-            <section class="card">
-                <h2>"Where SST Can Be Sent"</h2>
-                <div class="warn">"SST cannot be transferred to just any wallet. RequireAuth is on. The Company can issue or transfer SST only to an XRPL r-address it has reviewed and authorized. An exchange deposit address, a custodial account you do not control, a DEX address, or any wallet that has not been authorized cannot hold SST."</div>
-                <p>"Name that wallet in the eligibility section. If the Company later accepts you, it authorizes that wallet before any tokens are sent. Sending RLUSD is an offer. It is not acceptance."</p>
+            <section class="alert">
+                <div class="tri">"\u25B2"</div>
+                <div>
+                    <h2>"Where SST Can Be Sent"</h2>
+                    <p>"SST cannot be transferred to just any wallet. RequireAuth is on. The Company can issue or transfer SST only to an XRPL r-address it has reviewed and authorized. An exchange deposit address, a custodial account you do not control, a DEX address, or any wallet that has not been authorized cannot hold SST. Name that wallet in the eligibility section. If the Company later accepts you, it authorizes that wallet before any tokens are sent. Sending RLUSD is an offer. It is not acceptance."</p>
+                </div>
             </section>
 
             <h2 class="section-title">"Capital Architecture"</h2>
