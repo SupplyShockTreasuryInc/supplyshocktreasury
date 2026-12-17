@@ -5,6 +5,7 @@ use wasm_bindgen_futures::spawn_local;
 const ISSUER: &str = "rGwxNtKCdveb5h57cS6d8ZodYGsDSu9dMA";
 const RLUSD: &str = "rGbpCC4eukTzXzPY2ivXWiKKv4rjKwGyEj";
 const INTAKE: &str = "supplyshocktreas@gmail.com";
+const RLUSD_QR: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUoAAAFKAQAAAABTUiuoAAACTElEQVR4nO2bQY7jIBBFfwWkLEHKAXIUfIM569zAHCUHaMksI2H9WVA47lmMkoXHSF0srKZ5iy+Vqgo+RIg3R768SwKGGmroBSiiYyoiOo2ryFQ8+pIfRKuhcCRJLYk5AuTjSs6hAokkuRwrwNCPUM2eUCETHPV/EWipNh0uwNDP0eJBskLkXsH5/wsw9AM0kDIBQHr4UwQY+u/RovLaxjMLwBwhRPEVCARQjhNg6IfRWkUn5VYlLbsPkNuaO0yAoR+g4G4sjpzhqC0r7Nc4n67V0AtQPNoBS+4VMoXnlmoeMmEVZDtvjYGiZRQXtE0gyQpNqy3V2l+nazVUw5MWx/ZBqK066hSOLXgWrfNRqFEBzSOkV/MKGjLrW6OgGq3UPxoyVgA9ZPo5XauhrRJqy1q06rWVRPUJNd9O12rolltbRm19a9vBo2XZ6VoN3aGciwfS40o1eftVinnwA6GtM+3t914ENctE7nUQrT8cbT6hICxgju7bWokQhC+vjuHpWg3te4s23P6VRtsibleS1reGQIOejruN0YvgDEegXAkUc56GQdWDF4l9q5EjIBPWfm18sABD3xweWv8qWntKy61qMsFVoESh3W8Ngm7OE7QcvvymzYgyn3AUtHvwzbIA+hG5e/DbqkVrGLS/eSKR5dpvI7GKSNxePw2i1VAdxYNzeIq+ogkVnLH26VhafyT699sm0UA9hfnXVzs22yuasdDXUUs9qNcpq4ggm/M0Bvr9zVME0u8bgQJIWiIIrD39TtdqqNgvggw19BD0D6piohcPfmOnAAAAAElFTkSuQmCC";
 
 const CSS: &str = r#"
 :root { --navy:#071426; --card:#0c1f3a; --gold:#c5a059; --text:#f4f1ea; --muted:#b7c0cc; --line:rgba(197,160,89,.35); }
@@ -32,6 +33,10 @@ button.copy:hover, a.btn:hover, button.btn:hover { background:rgba(197,160,89,.1
 .chip { border:1px solid var(--line); border-radius:4px; padding:8px 12px; color:var(--muted); font-size:13.5px; }
 .chip b { color:var(--gold); font-weight:700; }
 .net { display:inline-block; margin:0 0 10px; padding:4px 10px; border:1px solid #f5d400; border-radius:999px; color:#f5d400; letter-spacing:.08em; font-size:12px; text-transform:uppercase; }
+.pay { display:flex; gap:16px; align-items:center; flex-wrap:wrap; margin-top:8px; }
+.qrbox { background:#fff; padding:6px; border-radius:4px; }
+.qrbox img { width:140px; height:140px; display:block; }
+.qrcap { margin:4px 0 0; color:var(--muted); font-size:12px; }
 .alert { display:flex; gap:14px; align-items:flex-start; border:1px solid #e6c200; background:rgba(230,194,0,.12); border-radius:6px; padding:14px 16px; margin:16px 0; }
 .tri { width:0; height:0; margin-top:4px; border-left:16px solid transparent; border-right:16px solid transparent; border-bottom:28px solid #f5d400; flex:0 0 auto; position:relative; }
 .tri:after { content:"!"; position:absolute; left:-4px; top:6px; color:#071426; font-weight:700; font-size:16px; }
@@ -205,7 +210,15 @@ fn App() -> impl IntoView {
                 <p>"On-Chain Compliance Controls: RequireAuth and Allow Trust Line Clawback Enabled. Zero Public Exchange or DEX Pools."</p>
                 <div>
                     <strong>"RLUSD Receivable - XRP Ledger only"</strong>
-                    <div class="row"><span class="mono">{RLUSD}</span><CopyButton value=RLUSD.to_string() label="Copy" /></div>
+                    <div class="pay">
+                        <div>
+                            <div class="row"><span class="mono">{RLUSD}</span><CopyButton value=RLUSD.to_string() label="Copy" /></div>
+                            <p class="qrcap">"Scan on the XRP Ledger only. Not Base."</p>
+                        </div>
+                        <div class="qrbox">
+                            <img src=RLUSD_QR alt="QR for the XRP Ledger RLUSD receivable" />
+                        </div>
+                    </div>
                 </div>
                 <p>"RLUSD must be the XRP Ledger RLUSD. RLUSD on Base, or any other chain, is not a payment."</p>
             </section>
