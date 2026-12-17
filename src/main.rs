@@ -41,8 +41,11 @@ header.site {
   background: var(--card); border: 1px solid var(--line);
   border-radius: 6px; padding: 18px 20px; margin: 16px 0;
 }
-.card h2, .card h3, .section-title {
+.card h2, .card h3 {
   margin: 0 0 10px; color: var(--gold); letter-spacing: 0.04em; font-size: 18px;
+}
+.section-title {
+  margin: 22px 0 4px; color: var(--gold); letter-spacing: 0.04em; font-size: 18px;
 }
 .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
 .mono {
@@ -56,14 +59,16 @@ button.copy, a.btn {
   letter-spacing: 0.04em; padding: 8px 12px; border-radius: 4px; cursor: pointer;
 }
 button.copy:hover, a.btn:hover { background: rgba(197, 160, 89, 0.12); text-decoration: none; }
-.pillars { display: grid; grid-template-columns: 1fr; gap: 10px; }
-.line {
-  display: flex; justify-content: space-between; gap: 16px;
-  border-bottom: 1px solid var(--line); padding: 8px 0;
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.tile h3 { font-size: 16px; }
+.pct { color: var(--gold); font-weight: 700; font-size: 20px; margin-bottom: 6px; }
+.tile p, .note { margin: 6px 0 0; color: var(--muted); font-size: 14.5px; line-height: 1.45; }
+.ops { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.chip {
+  border: 1px solid var(--line); border-radius: 4px; padding: 8px 12px;
+  color: var(--muted); font-size: 13.5px;
 }
-.line strong { color: var(--text); }
-.amt { color: var(--gold); white-space: nowrap; }
-.note { margin: 8px 0 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.chip b { color: var(--gold); font-weight: 700; }
 .disclaimer {
   margin-top: 28px; border-top: 1px solid var(--line);
   padding-top: 16px; color: var(--muted); font-size: 12.5px; line-height: 1.5;
@@ -78,6 +83,7 @@ button.copy:hover, a.btn:hover { background: rgba(197, 160, 89, 0.12); text-deco
 @media (max-width: 760px) {
   header.site { flex-direction: column; align-items: flex-start; }
   .logo { width: 120px; height: 120px; }
+  .grid { grid-template-columns: 1fr; }
   .brand h1 { font-size: 22px; }
 }
 "#;
@@ -154,22 +160,37 @@ fn App() -> impl IntoView {
                 </div>
             </section>
 
-            <section class="card">
-                <h2>"Use of Proceeds if the Full $5,000,000 Is Raised"</h2>
-                <p class="note">
-                    "These are the targets in the Private Placement Memorandum. They are targets, not a budget lock and not a covenant to spend each dollar on a date. The Board may reallocate among these disclosed categories. It may not invent a use that is not in the memorandum."
-                </p>
-                <div class="pillars">
-                    <div class="line"><strong>"Pillar 1 - Reserve and collateral"</strong><span class="amt">"$912,500 | 18.25%"</span></div>
-                    <div class="line"><strong>"Pillar 2 - Debt-free real estate"</strong><span class="amt">"$2,122,500 | 42.45%"</span></div>
-                    <div class="line"><strong>"Pillar 3 - Commercial loan pool"</strong><span class="amt">"$850,000 | 17.00%"</span></div>
-                    <div class="line"><strong>"Lending-portal build and audit"</strong><span class="amt">"$400,000 | 8.00%"</span></div>
-                    <div class="line"><strong>"Working capital - counsel, CPA, staff"</strong><span class="amt">"$150,000 | 3.00%"</span></div>
-                    <div class="line"><strong>"Pillar 4 - Validator and node stakes"</strong><span class="amt">"$400,000 | 8.00%"</span></div>
-                    <div class="line"><strong>"Filings, closings, and hardware"</strong><span class="amt">"$100,000 | 2.00%"</span></div>
-                    <div class="line"><strong>"Founder W-2, Year 1"</strong><span class="amt">"$65,000 | 1.30%"</span></div>
-                </div>
-            </section>
+            <h2 class="section-title">"Capital Architecture"</h2>
+            <p class="note">
+                "Targets if the full $5,000,000 is raised. Same dollars as the Private Placement Memorandum. Targets, not a budget lock. The Board may reallocate among these disclosed categories only."
+            </p>
+            <div class="grid">
+                <article class="card tile">
+                    <h3>"Reserve and Collateral"</h3>
+                    <div class="pct">"18.25%"</div>
+                    <p>"$912,500. U.S. Treasuries, allocated physical gold, USD stablecoins, equities and ETFs, and cold-storage digital assets. Investment Company Act guardrail: under 40%, target 35% or less."</p>
+                </article>
+                <article class="card tile">
+                    <h3>"Debt-Free Real Estate"</h3>
+                    <div class="pct">"42.45%"</div>
+                    <p>"$2,122,500. Unencumbered, income-producing residential, multi-family, and commercial properties in Florida and Alabama."</p>
+                </article>
+                <article class="card tile">
+                    <h3>"Commercial Loans and Lending Portal"</h3>
+                    <div class="pct">"17% + 8%"</div>
+                    <p>"$850,000 loan pool. $400,000 to build and audit the Rust lending portal. Business-purpose loans only, digital-asset collateral, 50% LTV or less, 72-hour cure."</p>
+                </article>
+                <article class="card tile">
+                    <h3>"Validator and Node Stakes"</h3>
+                    <div class="pct">"8.00%"</div>
+                    <p>"$400,000. Active validator and infrastructure node stakes, including Cosmos ATOM, XDC, and Flare FLR."</p>
+                </article>
+            </div>
+            <div class="ops">
+                <span class="chip">"Working capital  "<b>"$150,000 | 3.00%"</b></span>
+                <span class="chip">"Filings and hardware  "<b>"$100,000 | 2.00%"</b></span>
+                <span class="chip">"Founder W-2, Year 1  "<b>"$65,000 | 1.30%"</b></span>
+            </div>
 
             <section class="card">
                 <h2>"Private Placement Memorandum"</h2>
