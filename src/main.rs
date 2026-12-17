@@ -65,6 +65,18 @@ button.copy:hover, a.btn:hover { background: rgba(197, 160, 89, 0.12); text-deco
   padding-top: 16px; color: var(--muted); font-size: 12.5px; line-height: 1.5;
 }
 .toast { color: var(--gold); font-size: 12.5px; min-height: 1.2em; }
+.badge {
+  display: inline-block;
+  margin: 4px 0 12px;
+  padding: 6px 12px;
+  border: 1px solid var(--gold);
+  border-radius: 999px;
+  color: var(--gold);
+  letter-spacing: 0.12em;
+  font-size: 12px;
+  text-transform: uppercase;
+}
+.coming { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.5; }
 @media (max-width: 760px) {
   header.site { flex-direction: column; align-items: flex-start; }
   .logo { width: 120px; height: 120px; }
@@ -115,7 +127,7 @@ fn App() -> impl IntoView {
                 <div class="brand">
                     <h1>"SUPPLY SHOCK TREASURY, INC."</h1>
                     <p class="sub">
-                        "Florida For-Profit Corporation • Doc. No. P26000053379 • EIN 43-2801485 • DeFuniak Springs, FL."
+                        "Florida For-Profit Corporation \u2022 Doc. No. P26000053379 \u2022 EIN 43-2801485 \u2022 DeFuniak Springs, FL."
                     </p>
                 </div>
             </header>
@@ -138,7 +150,7 @@ fn App() -> impl IntoView {
                     </div>
                 </div>
                 <p>
-                    "On-Chain Compliance Controls: RequireAuth & Allow Trust Line Clawback Enabled • Zero Public Exchange or DEX Pools"
+                    "On-Chain Compliance Controls: RequireAuth & Allow Trust Line Clawback Enabled \u2022 Zero Public Exchange or DEX Pools"
                 </p>
                 <div>
                     <strong>"RLUSD Subscription Receivable Account"</strong>
@@ -152,28 +164,28 @@ fn App() -> impl IntoView {
             <h2 class="section-title">"Capital Architecture"</h2>
             <div class="pillars">
                 <article class="card pillar">
-                    <h3>"Pillar 1 — Reserve & Collateral"</h3>
+                    <h3>"Pillar 1 \u2014 Reserve & Collateral"</h3>
                     <div class="pct">"18.25%"</div>
                     <p>
                         "U.S. Treasuries, allocated physical gold, USD stablecoins, equities/ETFs, and cold-storage digital assets under a strict under-40% (35% target) Investment Company Act guardrail."
                     </p>
                 </article>
                 <article class="card pillar">
-                    <h3>"Pillar 2 — Debt-Free Real Estate"</h3>
+                    <h3>"Pillar 2 \u2014 Debt-Free Real Estate"</h3>
                     <div class="pct">"42.45%"</div>
                     <p>
                         "Unencumbered, income-producing residential, multi-family, and commercial properties in Florida and Alabama."
                     </p>
                 </article>
                 <article class="card pillar">
-                    <h3>"Pillar 3 — Commercial Loan Pool & Rust Lending Portal"</h3>
+                    <h3>"Pillar 3 \u2014 Commercial Loan Pool & Rust Lending Portal"</h3>
                     <div class="pct">"25.00%"</div>
                     <p>
                         "Business-purpose loans secured by digital-asset collateral (at most 50% LTV, 72-hour cure) powered by custom Rust infrastructure."
                     </p>
                 </article>
                 <article class="card pillar">
-                    <h3>"Pillar 4 — Validator & Node Stakes"</h3>
+                    <h3>"Pillar 4 \u2014 Validator & Node Stakes"</h3>
                     <div class="pct">"8.00%"</div>
                     <p>
                         "Active institutional validator infrastructure (Cosmos ATOM, XDC, Flare FLR)."
@@ -182,13 +194,11 @@ fn App() -> impl IntoView {
             </div>
 
             <section class="card">
-                <h2>"Accredited Investor Access"</h2>
-                <p>
-                    "Participation is restricted exclusively to verified Accredited Investors under Rule 501(a) of Regulation D."
+                <h2>"Private Placement Memorandum"</h2>
+                <div class="badge">"In Review \u2014 Coming Shortly"</div>
+                <p class="coming">
+                    "The confidential Private Placement Memorandum is under final review and is not available for request or download. Access will open only to verified accredited investors under Rule 501(a) of Regulation D when the review is complete."
                 </p>
-                <a class="btn" href="mailto:info@supplyshocktreasury.com?subject=Accredited%20Investor%20PPM%20Request%20-%20SST">
-                    "Request the PPM"
-                </a>
             </section>
 
             <footer class="disclaimer">
@@ -196,7 +206,7 @@ fn App() -> impl IntoView {
                     "SEC Regulation D, Rule 506(c). SST tokens are restricted non-voting securities. They have not been registered under the Securities Act of 1933 or any state securities law. They are not common stock and do not convert into common stock. They are not listed on any public exchange or decentralized exchange. This offering is made only to verified accredited investors. You may lose your entire investment. Funds may be spent as soon as a subscription is accepted. The SEC has not approved or disapproved this offering. Any representation to the contrary is a criminal offense."
                 </p>
                 <p>
-                    "Supply Shock Treasury, Inc. • P26000053379 • EIN 43-2801485 • DeFuniak Springs, Florida"
+                    "Supply Shock Treasury, Inc. \u2022 P26000053379 \u2022 EIN 43-2801485 \u2022 DeFuniak Springs, Florida"
                 </p>
             </footer>
         </div>
