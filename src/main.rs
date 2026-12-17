@@ -169,7 +169,7 @@ fn Portal() -> impl IntoView {
             <Show when=move || step.get()==3>
                 <div class="result">"You may meet a Rule 501(a) category. That is not verification. Attach the matching proof to the email. The memorandum is still not available from this page."</div>
                 <p>"Send IRS forms, statements dated within three months, license proof, entity evidence, or a third-party letter. Do not put a Social Security number in the form."</p>
-                <label for="p-wallet">"XRP Ledger wallet you control (r-address). Not Base. Not Ethereum. Not an exchange. Not a DEX."</label>
+                <label for="p-wallet">"XRP Ledger wallet you control (r-address). Not an exchange. Not a DEX."</label>
                 <input id="p-wallet" type="text" placeholder="r... on the XRP Ledger" />
                 <div class="row" style="margin-top:16px;">
                     <button class="btn" on:click=move |_| set_step.set(2)>"Back"</button>
@@ -205,7 +205,7 @@ fn App() -> impl IntoView {
             <section class="card">
                 <h2>"On-Chain Verification"</h2>
                 <div class="net">"Network: XRP Ledger only"</div>
-                <p>"These addresses are on the XRP Ledger. Do not send from Base, Ethereum, or any other chain. A payment on the wrong network cannot be recovered."</p>
+                <p>"These addresses are on the XRP Ledger. A payment on any other network cannot be recovered."</p>
                 <div class="row"><strong>"Token Currency Code: "</strong><span class="mono">"SST"</span><span>"(Fixed Supply: 12,500,000 SST)"</span></div>
                 <div>
                     <strong>"Official SST Issuer Account - XRP Ledger"</strong>
@@ -221,21 +221,21 @@ fn App() -> impl IntoView {
                     <div class="pay">
                         <div>
                             <div class="row"><span class="mono">{RLUSD}</span><CopyButton value=RLUSD.to_string() label="Copy" /></div>
-                            <p class="qrcap">"Scan on the XRP Ledger only. Not Base."</p>
+                            <p class="qrcap">"Scan on the XRP Ledger only."</p>
                         </div>
                         <div class="qrbox">
                             <img src=RLUSD_QR alt="QR for the XRP Ledger RLUSD receivable" />
                         </div>
                     </div>
                 </div>
-                <p>"RLUSD must be the XRP Ledger RLUSD. RLUSD on Base, or any other chain, is not a payment."</p>
+                <p>"RLUSD must be the XRP Ledger RLUSD. RLUSD on any other network is not a payment."</p>
             </section>
 
             <section class="alert">
                 <div class="tri"></div>
                 <div>
                     <h2>"Where SST Can Be Sent"</h2>
-                    <p>"Network is the XRP Ledger. Not Base. Not Ethereum. Not any other chain. SST cannot be transferred to just any wallet. RequireAuth is on. The Company can issue or transfer SST only to an XRP Ledger r-address it has reviewed and authorized. An exchange deposit address, a custodial account you do not control, a DEX address, or any wallet that has not been authorized cannot hold SST. Name that XRP Ledger wallet in the eligibility section. If the Company later accepts you, it authorizes that wallet before any tokens are sent. Sending RLUSD on the XRP Ledger is an offer. It is not acceptance."</p>
+                    <p>"Network is the XRP Ledger. SST cannot be transferred to just any wallet. RequireAuth is on. The Company can issue or transfer SST only to an XRP Ledger r-address it has reviewed and authorized. An exchange deposit address, a custodial account you do not control, a DEX address, or any wallet that has not been authorized cannot hold SST. Name that wallet in the eligibility section. If the Company later accepts you, it authorizes that wallet before any tokens are sent. Sending RLUSD on the XRP Ledger is an offer. It is not acceptance."</p>
                 </div>
             </section>
 
@@ -245,11 +245,11 @@ fn App() -> impl IntoView {
                 <article class="card tile"><h3>"Reserve and Collateral"</h3><div class="pct">"18.25%"</div><p>"$912,500. U.S. Treasuries, allocated physical gold, USD stablecoins, equities and ETFs, and cold-storage digital assets. Investment Company Act guardrail: under 40%, target 35% or less."</p></article>
                 <article class="card tile"><h3>"Debt-Free Real Estate"</h3><div class="pct">"42.45%"</div><p>"$2,122,500. Unencumbered, income-producing residential, multi-family, and commercial properties in Florida and Alabama."</p></article>
                 <article class="card tile"><h3>"Commercial Loans and Lending Portal"</h3><div class="pct">"17% + 8%"</div><p>"$850,000 loan pool. $400,000 to build and audit the Rust lending portal. Business-purpose loans only, digital-asset collateral, 50% LTV or less, 72-hour cure."</p></article>
-                <article class="card tile"><h3>"Validator and Node Stakes"</h3><div class="pct">"8.00%"</div><p>"$400,000. Active validator and infrastructure node stakes, including Cosmos ATOM, XDC, and Flare FLR."</p></article>
+                <article class="card tile"><h3>"Validator and Node Stakes"</h3><div class="pct">"8.00%"</div><p>"$400,000. The stake itself: Cosmos ATOM, XDC, and Flare FLR. This is not the machines."</p></article>
             </div>
             <div class="ops">
                 <span class="chip">"Working capital  "<b>"$150,000 | 3.00%"</b></span>
-                <span class="chip">"Filings and hardware  "<b>"$100,000 | 2.00%"</b></span>
+                <span class="chip">"Hardware, counsel, and filings  "<b>"$100,000 | 2.00%"</b></span>
                 <span class="chip">"Founder W-2, Year 1  "<b>"$65,000 | 1.30%"</b></span>
             </div>
 
