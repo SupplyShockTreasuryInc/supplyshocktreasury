@@ -32,7 +32,8 @@ button.copy:hover, a.btn:hover, button.btn:hover { background:rgba(197,160,89,.1
 .chip { border:1px solid var(--line); border-radius:4px; padding:8px 12px; color:var(--muted); font-size:13.5px; }
 .chip b { color:var(--gold); font-weight:700; }
 .alert { display:flex; gap:14px; align-items:flex-start; border:1px solid #e6c200; background:rgba(230,194,0,.12); border-radius:6px; padding:14px 16px; margin:16px 0; }
-.tri { color:#f5d400; font-size:32px; line-height:1; flex:0 0 auto; }
+.tri { width:0; height:0; margin-top:4px; border-left:16px solid transparent; border-right:16px solid transparent; border-bottom:28px solid #f5d400; flex:0 0 auto; position:relative; }
+.tri:after { content:"!"; position:absolute; left:-4px; top:6px; color:#071426; font-weight:700; font-size:16px; }
 .alert h2 { margin:0 0 6px; color:#f5d400; letter-spacing:.04em; font-size:18px; }
 .alert p { margin:6px 0 0; color:var(--text); font-size:14.5px; line-height:1.5; }
 label { display:block; margin:12px 0 4px; color:var(--gold); font-size:13px; letter-spacing:.04em; }
@@ -206,7 +207,7 @@ fn App() -> impl IntoView {
             </section>
 
             <section class="alert">
-                <div class="tri">"\u25B2"</div>
+                <div class="tri"></div>
                 <div>
                     <h2>"Where SST Can Be Sent"</h2>
                     <p>"SST cannot be transferred to just any wallet. RequireAuth is on. The Company can issue or transfer SST only to an XRPL r-address it has reviewed and authorized. An exchange deposit address, a custodial account you do not control, a DEX address, or any wallet that has not been authorized cannot hold SST. Name that wallet in the eligibility section. If the Company later accepts you, it authorizes that wallet before any tokens are sent. Sending RLUSD is an offer. It is not acceptance."</p>
