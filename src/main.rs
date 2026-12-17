@@ -245,7 +245,7 @@ fn App() -> impl IntoView {
                 <article class="card tile"><h3>"Reserve and Collateral"</h3><div class="pct">"18.25%"</div><p>"$912,500. U.S. Treasuries, allocated physical gold, USD stablecoins, equities and ETFs, and cold-storage digital assets. Investment Company Act guardrail: under 40%, target 35% or less."</p></article>
                 <article class="card tile"><h3>"Debt-Free Real Estate"</h3><div class="pct">"42.45%"</div><p>"$2,122,500. Unencumbered, income-producing residential, multi-family, and commercial properties in Florida and Alabama."</p></article>
                 <article class="card tile"><h3>"Commercial Loans and Lending Portal"</h3><div class="pct">"17% + 8%"</div><p>"$850,000 loan pool. $400,000 to build and audit the Rust lending portal. Business-purpose loans only, digital-asset collateral, 50% LTV or less, 72-hour cure."</p></article>
-                <article class="card tile"><h3>"Validator and Node Stakes"</h3><div class="pct">"8.00%"</div><p>"$400,000. The stake itself: Cosmos ATOM, XDC, and Flare FLR. This is not the machines."</p></article>
+                <article class="card tile"><h3>"Validator and Node Stakes"</h3><div class="pct">"8.00%"</div><p>"$400,000. Allocated to buying and running the nodes: Cosmos ATOM, XDC, and Flare FLR."</p></article>
             </div>
             <div class="ops">
                 <span class="chip">"Working capital  "<b>"$150,000 | 3.00%"</b></span>
