@@ -194,6 +194,14 @@ fn App() -> impl IntoView {
                 </div>
             </header>
 
+            <section class="alert">
+                <div class="tri"></div>
+                <div>
+                    <h2>"12-Month Hold"</h2>
+                    <p>"SST is a restricted security. It must be held for 12 months from the date the Company accepts the subscription, under Rule 144. The year is the floor. After that, a transfer still needs the Company right of first refusal, a transfer joinder, and an authorized XRP Ledger wallet. RequireAuth is on. A random wallet cannot hold SST."</p>
+                </div>
+            </section>
+
             <section class="card">
                 <h2>"On-Chain Verification"</h2>
                 <div class="net">"Network: XRP Ledger only"</div>
@@ -248,7 +256,7 @@ fn App() -> impl IntoView {
             <Portal />
 
             <footer class="disclaimer">
-                <p>"SEC Regulation D, Rule 506(c). SST tokens are restricted non-voting securities. They have not been registered under the Securities Act of 1933 or any state securities law. They are not common stock and do not convert into common stock. They are not listed on any public exchange or decentralized exchange. This offering is made only to verified accredited investors. You may lose your entire investment. Funds may be spent as soon as a subscription is accepted. The SEC has not approved or disapproved this offering. Any representation to the contrary is a criminal offense."</p>
+                <p>"SEC Regulation D, Rule 506(c). SST tokens are restricted non-voting securities. They have not been registered under the Securities Act of 1933 or any state securities law. They are not common stock and do not convert into common stock. They are not listed on any public exchange or decentralized exchange. SST must be held for 12 months under Rule 144. This offering is made only to verified accredited investors. You may lose your entire investment. Funds may be spent as soon as a subscription is accepted. The SEC has not approved or disapproved this offering. Any representation to the contrary is a criminal offense."</p>
                 <p>"Supply Shock Treasury, Inc. | P26000053379 | EIN 43-2801485 | DeFuniak Springs, Florida"</p>
             </footer>
         </div>
