@@ -35,6 +35,9 @@ jobs:
       - name: Build with Trunk
         run: trunk build --release
 
+      - name: Copy public assets
+        run: cp -a public/. dist/
+
       - name: Copy SPA fallback
         run: cp dist/index.html dist/404.html
 
