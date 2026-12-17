@@ -31,6 +31,7 @@ button.copy:hover, a.btn:hover, button.btn:hover { background:rgba(197,160,89,.1
 .ops { display:flex; flex-wrap:wrap; gap:10px; margin-top:12px; }
 .chip { border:1px solid var(--line); border-radius:4px; padding:8px 12px; color:var(--muted); font-size:13.5px; }
 .chip b { color:var(--gold); font-weight:700; }
+.net { display:inline-block; margin:0 0 10px; padding:4px 10px; border:1px solid #f5d400; border-radius:999px; color:#f5d400; letter-spacing:.08em; font-size:12px; text-transform:uppercase; }
 .alert { display:flex; gap:14px; align-items:flex-start; border:1px solid #e6c200; background:rgba(230,194,0,.12); border-radius:6px; padding:14px 16px; margin:16px 0; }
 .tri { width:0; height:0; margin-top:4px; border-left:16px solid transparent; border-right:16px solid transparent; border-bottom:28px solid #f5d400; flex:0 0 auto; position:relative; }
 .tri:after { content:"!"; position:absolute; left:-4px; top:6px; color:#071426; font-weight:700; font-size:16px; }
@@ -114,7 +115,7 @@ fn Portal() -> impl IntoView {
         if license.get() { paths.push("Series 7, 65, or 82 in good standing"); }
         if entity.get() { paths.push("Entity with $5,000,000 in assets, or all owners accredited"); }
         let body = format!(
-            "Accredited investor intake. This is not a subscription.\n\nName: {name}\nEmail: {email}\nState: {state}\nXRPL wallet to authorize: {wallet}\nCategories checked: {}\n\nI will attach the safe-harbor proof. I understand SST can be issued only to an XRPL wallet the Company authorizes.",
+            "Accredited investor intake. This is not a subscription.\n\nName: {name}\nEmail: {email}\nState: {state}\nXRP Ledger wallet to authorize: {wallet}\nCategories checked: {}\n\nI will attach the safe-harbor proof. I understand SST is on the XRP Ledger only, and can be issued only to an XRP Ledger wallet the Company authorizes. Do not send from Base or any other chain.",
             paths.join("; ")
         );
         let url = format!("mailto:{INTAKE}?subject={}&body={}", encode("accredited investor"), encode(&body));
@@ -163,8 +164,8 @@ fn Portal() -> impl IntoView {
             <Show when=move || step.get()==3>
                 <div class="result">"You may meet a Rule 501(a) category. That is not verification. Attach the matching proof to the email. The memorandum is still not available from this page."</div>
                 <p>"Send IRS forms, statements dated within three months, license proof, entity evidence, or a third-party letter. Do not put a Social Security number in the form."</p>
-                <label for="p-wallet">"XRPL wallet you control. Not an exchange. Not a DEX."</label>
-                <input id="p-wallet" type="text" placeholder="r..." />
+                <label for="p-wallet">"XRP Ledger wallet you control (r-address). Not Base. Not Ethereum. Not an exchange. Not a DEX."</label>
+                <input id="p-wallet" type="text" placeholder="r... on the XRP Ledger" />
                 <div class="row" style="margin-top:16px;">
                     <button class="btn" on:click=move |_| set_step.set(2)>"Back"</button>
                     <button class="btn" on:click=submit>"Email accredited investor file"</button>
@@ -189,10 +190,12 @@ fn App() -> impl IntoView {
             </header>
 
             <section class="card">
-                <h2>"On-Chain XRPL Verification"</h2>
+                <h2>"On-Chain Verification"</h2>
+                <div class="net">"Network: XRP Ledger only"</div>
+                <p>"These addresses are on the XRP Ledger. Do not send from Base, Ethereum, or any other chain. A payment on the wrong network cannot be recovered."</p>
                 <div class="row"><strong>"Token Currency Code: "</strong><span class="mono">"SST"</span><span>"(Fixed Supply: 12,500,000 SST)"</span></div>
                 <div>
-                    <strong>"Official SST Issuer Account"</strong>
+                    <strong>"Official SST Issuer Account - XRP Ledger"</strong>
                     <div class="row">
                         <span class="mono">{ISSUER}</span>
                         <CopyButton value=ISSUER.to_string() label="Copy" />
@@ -201,16 +204,17 @@ fn App() -> impl IntoView {
                 </div>
                 <p>"On-Chain Compliance Controls: RequireAuth and Allow Trust Line Clawback Enabled. Zero Public Exchange or DEX Pools."</p>
                 <div>
-                    <strong>"RLUSD Subscription Receivable Account"</strong>
+                    <strong>"RLUSD Receivable - XRP Ledger only"</strong>
                     <div class="row"><span class="mono">{RLUSD}</span><CopyButton value=RLUSD.to_string() label="Copy" /></div>
                 </div>
+                <p>"RLUSD must be the XRP Ledger RLUSD. RLUSD on Base, or any other chain, is not a payment."</p>
             </section>
 
             <section class="alert">
                 <div class="tri"></div>
                 <div>
                     <h2>"Where SST Can Be Sent"</h2>
-                    <p>"SST cannot be transferred to just any wallet. RequireAuth is on. The Company can issue or transfer SST only to an XRPL r-address it has reviewed and authorized. An exchange deposit address, a custodial account you do not control, a DEX address, or any wallet that has not been authorized cannot hold SST. Name that wallet in the eligibility section. If the Company later accepts you, it authorizes that wallet before any tokens are sent. Sending RLUSD is an offer. It is not acceptance."</p>
+                    <p>"Network is the XRP Ledger. Not Base. Not Ethereum. Not any other chain. SST cannot be transferred to just any wallet. RequireAuth is on. The Company can issue or transfer SST only to an XRP Ledger r-address it has reviewed and authorized. An exchange deposit address, a custodial account you do not control, a DEX address, or any wallet that has not been authorized cannot hold SST. Name that XRP Ledger wallet in the eligibility section. If the Company later accepts you, it authorizes that wallet before any tokens are sent. Sending RLUSD on the XRP Ledger is an offer. It is not acceptance."</p>
                 </div>
             </section>
 
