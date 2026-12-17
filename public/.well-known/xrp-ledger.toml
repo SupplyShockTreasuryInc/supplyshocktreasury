@@ -1,0 +1,26 @@
+[METADATA]
+modified = 2026-12-16T00:00:00.000Z
+name = "Supply Shock Treasury, Inc."
+description = "Florida for-profit corporation. Issuer of the SST token on the XRP Ledger. Regulation D, Rule 506(c). Verified accredited investors only."
+
+[[ACCOUNTS]]
+address = "rGwxNtKCdveb5h57cS6d8ZodYGsDSu9dMA"
+name = "Official SST Issuer Account"
+desc = "Dedicated SST issuer account. RequireAuth and Allow Trust Line Clawback enabled. Signing key held in dedicated offline cold storage."
+
+[[ACCOUNTS]]
+address = "rsJqkPMsVRs9yvejsaoXXe9R48JuPAvdyz"
+name = "Company Account"
+desc = "Company account listed by Supply Shock Treasury, Inc."
+
+[[ACCOUNTS]]
+address = "rGbpCC4eukTzXzPY2ivXWiKKv4rjKwGyEj"
+name = "RLUSD Subscription Receivable Account"
+desc = "Subscriptions are accepted solely in RLUSD to this account. No destination tag is required unless the Company later gives written instructions."
+
+[[TOKENS]]
+issuer = "rGwxNtKCdveb5h57cS6d8ZodYGsDSu9dMA"
+currency = "SST"
+name = "SST"
+desc = "Non-voting contractual economic participation units of Supply Shock Treasury, Inc. Fixed supply 12,500,000. Restricted securities. Not listed on any public exchange or DEX."
+icon = "https://supplyshocktreasury.com/sts-logo.png"
