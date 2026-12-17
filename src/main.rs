@@ -1,8 +1,10 @@
 use leptos::prelude::*;
+use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::spawn_local;
 
 const ISSUER: &str = "rGwxNtKCdveb5h57cS6d8ZodYGsDSu9dMA";
 const RLUSD: &str = "rGbpCC4eukTzXzPY2ivXWiKKv4rjKwGyEj";
+const INTAKE: &str = "supplyshocktreas@gmail.com";
 
 const CSS: &str = r#"
 :root { --navy:#071426; --card:#0c1f3a; --gold:#c5a059; --text:#f4f1ea; --muted:#b7c0cc; --line:rgba(197,160,89,.35); }
@@ -22,7 +24,6 @@ header.site { display:flex; gap:22px; align-items:center; border-bottom:1px soli
 .mono { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:13.5px; background:#08192c; border:1px solid var(--line); padding:8px 10px; border-radius:4px; word-break:break-all; color:var(--text); }
 button.copy, a.btn, button.btn { appearance:none; border:1px solid var(--gold); background:transparent; color:var(--gold); font-family:inherit; font-size:13px; letter-spacing:.04em; padding:8px 12px; border-radius:4px; cursor:pointer; }
 button.copy:hover, a.btn:hover, button.btn:hover { background:rgba(197,160,89,.12); text-decoration:none; }
-button.btn:disabled, button.dead { opacity:.55; cursor:not-allowed; }
 .grid { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:14px; }
 .tile h3 { font-size:16px; }
 .pct { color:var(--gold); font-weight:700; font-size:20px; margin-bottom:6px; }
@@ -64,6 +65,19 @@ async fn copy_to_clipboard(text: &str) -> bool {
     wasm_bindgen_futures::JsFuture::from(window.navigator().clipboard().write_text(text)).await.is_ok()
 }
 
+fn val(id: &str) -> String {
+    let Some(window) = web_sys::window() else { return String::new() };
+    let Some(doc) = window.document() else { return String::new() };
+    doc.get_element_by_id(id)
+        .and_then(|el| el.dyn_into::<web_sys::HtmlInputElement>().ok())
+        .map(|el| el.value())
+        .unwrap_or_default()
+}
+
+fn encode(s: &str) -> String {
+    js_sys::encode_uri_component(s).as_string().unwrap_or_default()
+}
+
 #[component]
 fn CopyButton(value: String, label: &'static str) -> impl IntoView {
     let (status, set_status) = signal(String::new());
@@ -84,16 +98,37 @@ fn Portal() -> impl IntoView {
     let (entity, set_entity) = signal(false);
     let qualifies = move || income.get() || joint.get() || worth.get() || license.get() || entity.get();
 
+    let submit = move |_| {
+        let name = val("p-name");
+        let email = val("p-email");
+        let state = val("p-state");
+        let wallet = val("p-wallet");
+        let mut paths = Vec::new();
+        if income.get() { paths.push("Income over $200,000"); }
+        if joint.get() { paths.push("Joint income over $300,000"); }
+        if worth.get() { paths.push("Net worth over $1,000,000 excluding primary residence"); }
+        if license.get() { paths.push("Series 7, 65, or 82 in good standing"); }
+        if entity.get() { paths.push("Entity with $5,000,000 in assets, or all owners accredited"); }
+        let body = format!(
+            "Accredited investor intake. This is not a subscription.\n\nName: {name}\nEmail: {email}\nState: {state}\nXRPL wallet to authorize: {wallet}\nCategories checked: {}\n\nI will attach the safe-harbor proof. I understand SST can be issued only to an XRPL wallet the Company authorizes.",
+            paths.join("; ")
+        );
+        let url = format!("mailto:{INTAKE}?subject={}&body={}", encode("accredited investor"), encode(&body));
+        if let Some(window) = web_sys::window() {
+            let _ = window.location().set_href(&url);
+        }
+    };
+
     view! {
         <section class="card">
             <h2>"Verification Portal"</h2>
-            <div class="badge">"Preview - Submission Not Open"</div>
+            <div class="badge">"Email Intake - Not a Subscription"</div>
             <div class="steps">
                 <span class="step" class:on=move || step.get()==1>"1  Identify"</span>
                 <span class="step" class:on=move || step.get()==2>"2  Qualify"</span>
                 <span class="step" class:on=move || step.get()==3>"3  Submit Proof"</span>
             </div>
-            <p>"Steps 1 and 2 are a preview. Step 3 is not open. Nothing on this page is sent, stored, or reviewed. This does not verify you, and it does not buy SST."</p>
+            <p>"Step 3 opens an email to the Company with the subject accredited investor. Attach the proof there. Nothing is stored on this site. This does not verify you, and it does not buy SST."</p>
 
             <Show when=move || step.get()==1>
                 <div class="form-grid">
@@ -105,7 +140,7 @@ fn Portal() -> impl IntoView {
             </Show>
 
             <Show when=move || step.get()==2>
-                <p>"Check every category that applies. One is enough to see the last step. None of these is proof."</p>
+                <p>"Check every category that applies. One is enough to continue. None of these is proof."</p>
                 <label class="check"><input type="checkbox" on:change=move |ev| set_income.set(event_target_checked(&ev)) />"Individual income over $200,000 in each of the two most recent years, and I expect the same this year."</label>
                 <label class="check"><input type="checkbox" on:change=move |ev| set_joint.set(event_target_checked(&ev)) />"Joint income with my spouse over $300,000 in each of the two most recent years, and we expect the same this year."</label>
                 <label class="check"><input type="checkbox" on:change=move |ev| set_worth.set(event_target_checked(&ev)) />"Net worth over $1,000,000, alone or with my spouse, not counting my primary residence."</label>
@@ -121,13 +156,15 @@ fn Portal() -> impl IntoView {
             </Show>
 
             <Show when=move || step.get()==3>
-                <div class="badge">"Coming Soon"</div>
-                <div class="result">"Proof submission is not open. This step does not send an email, does not take a document, and does not start a subscription."</div>
-                <p class="coming">"When this opens, a verified accredited investor will be able to name an XRPL wallet they control and send the matching safe-harbor proof. Until then, do not send documents or RLUSD."</p>
+                <div class="result">"You may meet a Rule 501(a) category. That is not verification. Attach the matching proof to the email."</div>
+                <p>"Send IRS forms, statements dated within three months, license proof, entity evidence, or a third-party letter. Do not put a Social Security number in the form."</p>
+                <label for="p-wallet">"XRPL wallet you control. Not an exchange. Not a DEX."</label>
+                <input id="p-wallet" type="text" placeholder="r..." />
                 <div class="row" style="margin-top:16px;">
                     <button class="btn" on:click=move |_| set_step.set(2)>"Back"</button>
-                    <button class="btn dead" disabled=true>"Coming Soon"</button>
+                    <button class="btn" on:click=submit>"Email accredited investor file"</button>
                 </div>
+                <p class="note">"This opens an email to "{INTAKE}" with the subject accredited investor. Attach the documents before you send it. Sending the email does not authorize a wallet and does not accept a subscription."</p>
             </Show>
         </section>
     }
@@ -167,7 +204,7 @@ fn App() -> impl IntoView {
             <section class="card">
                 <h2>"Where SST Can Be Sent"</h2>
                 <div class="warn">"SST cannot be transferred to just any wallet. RequireAuth is on. The Company can issue or transfer SST only to an XRPL r-address it has reviewed and authorized. An exchange deposit address, a custodial account you do not control, a DEX address, or any wallet that has not been authorized cannot hold SST."</div>
-                <p>"A wallet is named only after verification opens. Sending RLUSD is an offer. It is not acceptance, and this site is not taking subscriptions."</p>
+                <p>"Name that wallet in the portal. If the Company later accepts you, it authorizes that wallet before any tokens are sent. Sending RLUSD is an offer. It is not acceptance."</p>
             </section>
 
             <h2 class="section-title">"Capital Architecture"</h2>
