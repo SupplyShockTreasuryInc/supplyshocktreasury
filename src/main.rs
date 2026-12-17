@@ -121,8 +121,9 @@ fn Portal() -> impl IntoView {
 
     view! {
         <section class="card">
-            <h2>"Verification Portal"</h2>
-            <div class="badge">"Email Intake - Not a Subscription"</div>
+            <h2>"Eligibility"</h2>
+            <div class="badge">"PPM In Review - Not Available"</div>
+            <p class="coming">"The Private Placement Memorandum is under final review. It is not on this site, and it is not available for request or download. This section is only the eligibility check. The memorandum goes out later, and only to someone the Company has verified under Rule 501(a) for a Rule 506(c) offering."</p>
             <div class="steps">
                 <span class="step" class:on=move || step.get()==1>"1  Identify"</span>
                 <span class="step" class:on=move || step.get()==2>"2  Qualify"</span>
@@ -156,7 +157,7 @@ fn Portal() -> impl IntoView {
             </Show>
 
             <Show when=move || step.get()==3>
-                <div class="result">"You may meet a Rule 501(a) category. That is not verification. Attach the matching proof to the email."</div>
+                <div class="result">"You may meet a Rule 501(a) category. That is not verification. Attach the matching proof to the email. The memorandum is still not available from this page."</div>
                 <p>"Send IRS forms, statements dated within three months, license proof, entity evidence, or a third-party letter. Do not put a Social Security number in the form."</p>
                 <label for="p-wallet">"XRPL wallet you control. Not an exchange. Not a DEX."</label>
                 <input id="p-wallet" type="text" placeholder="r..." />
@@ -204,7 +205,7 @@ fn App() -> impl IntoView {
             <section class="card">
                 <h2>"Where SST Can Be Sent"</h2>
                 <div class="warn">"SST cannot be transferred to just any wallet. RequireAuth is on. The Company can issue or transfer SST only to an XRPL r-address it has reviewed and authorized. An exchange deposit address, a custodial account you do not control, a DEX address, or any wallet that has not been authorized cannot hold SST."</div>
-                <p>"Name that wallet in the portal. If the Company later accepts you, it authorizes that wallet before any tokens are sent. Sending RLUSD is an offer. It is not acceptance."</p>
+                <p>"Name that wallet in the eligibility section. If the Company later accepts you, it authorizes that wallet before any tokens are sent. Sending RLUSD is an offer. It is not acceptance."</p>
             </section>
 
             <h2 class="section-title">"Capital Architecture"</h2>
@@ -222,12 +223,6 @@ fn App() -> impl IntoView {
             </div>
 
             <Portal />
-
-            <section class="card">
-                <h2>"Private Placement Memorandum"</h2>
-                <div class="badge">"In Review - Coming Shortly"</div>
-                <p class="coming">"The confidential Private Placement Memorandum is under final review and is not available for request or download. Access will open only to verified accredited investors as defined in Rule 501(a), under Rule 506(c), when the review is complete."</p>
-            </section>
 
             <footer class="disclaimer">
                 <p>"SEC Regulation D, Rule 506(c). SST tokens are restricted non-voting securities. They have not been registered under the Securities Act of 1933 or any state securities law. They are not common stock and do not convert into common stock. They are not listed on any public exchange or decentralized exchange. This offering is made only to verified accredited investors. You may lose your entire investment. Funds may be spent as soon as a subscription is accepted. The SEC has not approved or disapproved this offering. Any representation to the contrary is a criminal offense."</p>
