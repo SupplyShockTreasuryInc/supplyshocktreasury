@@ -52,6 +52,10 @@ input[type=text], input[type=email], select { width:100%; background:#08192c; co
 .step.on { border-color:var(--gold); color:var(--gold); }
 .result { border:1px solid var(--gold); border-radius:6px; padding:12px 14px; margin:12px 0; }
 .disclaimer { margin-top:28px; border-top:1px solid var(--line); padding-top:16px; color:var(--muted); font-size:12.5px; line-height:1.5; }
+.xrow { display:flex; align-items:center; gap:12px; margin:0 0 14px; }
+.xlink { display:inline-flex; align-items:center; gap:10px; border:1px solid var(--gold); color:var(--gold); border-radius:999px; padding:8px 14px; letter-spacing:.08em; font-size:13px; text-transform:uppercase; }
+.xlink:hover { background:rgba(197,160,89,.12); text-decoration:none; }
+.xmark { width:16px; height:16px; display:block; }
 .toast { color:var(--gold); font-size:12.5px; min-height:1.2em; }
 .badge { display:inline-block; margin:4px 0 12px; padding:6px 12px; border:1px solid var(--gold); border-radius:999px; color:var(--gold); letter-spacing:.12em; font-size:12px; text-transform:uppercase; }
 .coming { margin:0; color:var(--muted); font-size:15px; line-height:1.5; }
@@ -256,6 +260,12 @@ fn App() -> impl IntoView {
             <Portal />
 
             <footer class="disclaimer">
+                <div class="xrow">
+                    <a class="xlink" href="https://x.com/SupplyShockTR" target="_blank" rel="noopener noreferrer">
+                        <svg class="xmark" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.744l7.727-8.835L1.254 2.25H8.08l4.253 5.622L18.244 2.25zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+                        "@SupplyShockTR"
+                    </a>
+                </div>
                 <p>"SEC Regulation D, Rule 506(c). SST tokens are restricted non-voting securities. They have not been registered under the Securities Act of 1933 or any state securities law. They are not common stock and do not convert into common stock. They are not listed on any public exchange or decentralized exchange. SST must be held for 12 months under Rule 144. This offering is made only to verified accredited investors. You may lose your entire investment. Funds may be spent as soon as a subscription is accepted. The SEC has not approved or disapproved this offering. Any representation to the contrary is a criminal offense."</p>
                 <p>"Supply Shock Treasury, Inc. | P26000053379 | EIN 43-2801485 | DeFuniak Springs, Florida"</p>
             </footer>
