@@ -56,31 +56,28 @@ button.copy, a.btn {
   letter-spacing: 0.04em; padding: 8px 12px; border-radius: 4px; cursor: pointer;
 }
 button.copy:hover, a.btn:hover { background: rgba(197, 160, 89, 0.12); text-decoration: none; }
-.pillars { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.pillar h3 { font-size: 16px; }
-.pillar .pct { color: var(--gold); font-weight: 700; margin-bottom: 6px; }
-.pillar p { margin: 6px 0 0; color: var(--muted); font-size: 14.5px; line-height: 1.45; }
+.pillars { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.line {
+  display: flex; justify-content: space-between; gap: 16px;
+  border-bottom: 1px solid var(--line); padding: 8px 0;
+}
+.line strong { color: var(--text); }
+.amt { color: var(--gold); white-space: nowrap; }
+.note { margin: 8px 0 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
 .disclaimer {
   margin-top: 28px; border-top: 1px solid var(--line);
   padding-top: 16px; color: var(--muted); font-size: 12.5px; line-height: 1.5;
 }
 .toast { color: var(--gold); font-size: 12.5px; min-height: 1.2em; }
 .badge {
-  display: inline-block;
-  margin: 4px 0 12px;
-  padding: 6px 12px;
-  border: 1px solid var(--gold);
-  border-radius: 999px;
-  color: var(--gold);
-  letter-spacing: 0.12em;
-  font-size: 12px;
-  text-transform: uppercase;
+  display: inline-block; margin: 4px 0 12px; padding: 6px 12px;
+  border: 1px solid var(--gold); border-radius: 999px; color: var(--gold);
+  letter-spacing: 0.12em; font-size: 12px; text-transform: uppercase;
 }
 .coming { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.5; }
 @media (max-width: 760px) {
   header.site { flex-direction: column; align-items: flex-start; }
   .logo { width: 120px; height: 120px; }
-  .pillars { grid-template-columns: 1fr; }
   .brand h1 { font-size: 22px; }
 }
 "#;
@@ -88,11 +85,7 @@ button.copy:hover, a.btn:hover { background: rgba(197, 160, 89, 0.12); text-deco
 fn copy_text(value: String, flag: WriteSignal<String>) {
     spawn_local(async move {
         let ok = copy_to_clipboard(&value).await;
-        flag.set(if ok {
-            "Copied".to_string()
-        } else {
-            "Copy failed".to_string()
-        });
+        flag.set(if ok { "Copied".to_string() } else { "Copy failed".to_string() });
     });
 }
 
@@ -127,7 +120,7 @@ fn App() -> impl IntoView {
                 <div class="brand">
                     <h1>"SUPPLY SHOCK TREASURY, INC."</h1>
                     <p class="sub">
-                        "Florida For-Profit Corporation \u2022 Doc. No. P26000053379 \u2022 EIN 43-2801485 \u2022 DeFuniak Springs, FL."
+                        "Florida For-Profit Corporation | Doc. No. P26000053379 | EIN 43-2801485 | DeFuniak Springs, FL."
                     </p>
                 </div>
             </header>
@@ -150,7 +143,7 @@ fn App() -> impl IntoView {
                     </div>
                 </div>
                 <p>
-                    "On-Chain Compliance Controls: RequireAuth & Allow Trust Line Clawback Enabled \u2022 Zero Public Exchange or DEX Pools"
+                    "On-Chain Compliance Controls: RequireAuth and Allow Trust Line Clawback Enabled. Zero Public Exchange or DEX Pools."
                 </p>
                 <div>
                     <strong>"RLUSD Subscription Receivable Account"</strong>
@@ -161,43 +154,28 @@ fn App() -> impl IntoView {
                 </div>
             </section>
 
-            <h2 class="section-title">"Capital Architecture"</h2>
-            <div class="pillars">
-                <article class="card pillar">
-                    <h3>"Pillar 1 \u2014 Reserve & Collateral"</h3>
-                    <div class="pct">"18.25%"</div>
-                    <p>
-                        "U.S. Treasuries, allocated physical gold, USD stablecoins, equities/ETFs, and cold-storage digital assets under a strict under-40% (35% target) Investment Company Act guardrail."
-                    </p>
-                </article>
-                <article class="card pillar">
-                    <h3>"Pillar 2 \u2014 Debt-Free Real Estate"</h3>
-                    <div class="pct">"42.45%"</div>
-                    <p>
-                        "Unencumbered, income-producing residential, multi-family, and commercial properties in Florida and Alabama."
-                    </p>
-                </article>
-                <article class="card pillar">
-                    <h3>"Pillar 3 \u2014 Commercial Loan Pool & Rust Lending Portal"</h3>
-                    <div class="pct">"25.00%"</div>
-                    <p>
-                        "Business-purpose loans secured by digital-asset collateral (at most 50% LTV, 72-hour cure) powered by custom Rust infrastructure."
-                    </p>
-                </article>
-                <article class="card pillar">
-                    <h3>"Pillar 4 \u2014 Validator & Node Stakes"</h3>
-                    <div class="pct">"8.00%"</div>
-                    <p>
-                        "Active institutional validator infrastructure (Cosmos ATOM, XDC, Flare FLR)."
-                    </p>
-                </article>
-            </div>
+            <section class="card">
+                <h2>"Use of Proceeds if the Full $5,000,000 Is Raised"</h2>
+                <p class="note">
+                    "These are the targets in the Private Placement Memorandum. They are targets, not a budget lock and not a covenant to spend each dollar on a date. The Board may reallocate among these disclosed categories. It may not invent a use that is not in the memorandum."
+                </p>
+                <div class="pillars">
+                    <div class="line"><strong>"Pillar 1 - Reserve and collateral"</strong><span class="amt">"$912,500 | 18.25%"</span></div>
+                    <div class="line"><strong>"Pillar 2 - Debt-free real estate"</strong><span class="amt">"$2,122,500 | 42.45%"</span></div>
+                    <div class="line"><strong>"Pillar 3 - Commercial loan pool"</strong><span class="amt">"$850,000 | 17.00%"</span></div>
+                    <div class="line"><strong>"Lending-portal build and audit"</strong><span class="amt">"$400,000 | 8.00%"</span></div>
+                    <div class="line"><strong>"Working capital - counsel, CPA, staff"</strong><span class="amt">"$150,000 | 3.00%"</span></div>
+                    <div class="line"><strong>"Pillar 4 - Validator and node stakes"</strong><span class="amt">"$400,000 | 8.00%"</span></div>
+                    <div class="line"><strong>"Filings, closings, and hardware"</strong><span class="amt">"$100,000 | 2.00%"</span></div>
+                    <div class="line"><strong>"Founder W-2, Year 1"</strong><span class="amt">"$65,000 | 1.30%"</span></div>
+                </div>
+            </section>
 
             <section class="card">
                 <h2>"Private Placement Memorandum"</h2>
-                <div class="badge">"In Review \u2014 Coming Shortly"</div>
+                <div class="badge">"In Review - Coming Shortly"</div>
                 <p class="coming">
-                    "The confidential Private Placement Memorandum is under final review and is not available for request or download. Access will open only to verified accredited investors under Rule 501(a) of Regulation D when the review is complete."
+                    "The confidential Private Placement Memorandum is under final review and is not available for request or download. Access will open only to verified accredited investors as defined in Rule 501(a), under Rule 506(c), when the review is complete."
                 </p>
             </section>
 
@@ -206,7 +184,7 @@ fn App() -> impl IntoView {
                     "SEC Regulation D, Rule 506(c). SST tokens are restricted non-voting securities. They have not been registered under the Securities Act of 1933 or any state securities law. They are not common stock and do not convert into common stock. They are not listed on any public exchange or decentralized exchange. This offering is made only to verified accredited investors. You may lose your entire investment. Funds may be spent as soon as a subscription is accepted. The SEC has not approved or disapproved this offering. Any representation to the contrary is a criminal offense."
                 </p>
                 <p>
-                    "Supply Shock Treasury, Inc. \u2022 P26000053379 \u2022 EIN 43-2801485 \u2022 DeFuniak Springs, Florida"
+                    "Supply Shock Treasury, Inc. | P26000053379 | EIN 43-2801485 | DeFuniak Springs, Florida"
                 </p>
             </footer>
         </div>
