@@ -59,14 +59,15 @@ function stampWatermark(ctx, width, height) {
   ctx.textBaseline = "middle";
   ctx.translate(width / 2, height / 2);
   ctx.rotate(-Math.PI / 6);
-  const stepX = ctx.measureText(WATERMARK_TEXT).width + size * 3;
+  const text = (typeof viewer !== "undefined" && viewer && viewer.watermark) ? viewer.watermark : WATERMARK_TEXT;
+  const stepX = ctx.measureText(text).width + size * 3;
   const stepY = size * 5;
   const reach = Math.sqrt(width * width + height * height) / 2 + stepX;
   let row = 0;
   for (let y = -reach; y <= reach; y += stepY, row += 1) {
     const shift = row % 2 === 0 ? 0 : stepX / 2;
     for (let x = -reach; x <= reach; x += stepX) {
-      ctx.fillText(WATERMARK_TEXT, x + shift, y);
+      ctx.fillText(text, x + shift, y);
     }
   }
   ctx.restore();
