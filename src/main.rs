@@ -625,7 +625,7 @@ button.doc-item:hover, .doc-item.on { border-color:var(--gold); }
 .ppm-sep { flex:1 1 auto; }
 .ppm-stage { position:relative; overflow:auto; max-height:80vh; min-height:420px; background:#1a1a1a; border:1px solid var(--line); border-radius:6px; padding:14px; text-align:center; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
 .ppm-stage canvas { display:inline-block; background:#fff; box-shadow:0 2px 12px rgba(0,0,0,.5); max-width:none; -webkit-user-drag:none; user-select:none; }
-.ppm-watermark { pointer-events:none; position:absolute; inset:0; z-index:3; background-repeat:repeat; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='560' height='240'%3E%3Ctext x='280' y='120' transform='rotate(-30 280 120)' text-anchor='middle' dominant-baseline='middle' font-family='Times New Roman, Times, serif' font-weight='bold' font-size='22' fill='rgba(139,26,26,0.22)'%3ECONFIDENTIAL %E2%80%A2 NOT FOR DISTRIBUTION %E2%80%A2 SST%3C/text%3E%3C/svg%3E"); }
+.ppm-watermark { pointer-events:none; position:absolute; inset:0; z-index:3; background-repeat:repeat; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='560' height='240'%3E%3Ctext x='280' y='120' transform='rotate(-30 280 120)' text-anchor='middle' dominant-baseline='middle' font-family='Times New Roman, Times, serif' font-weight='bold' font-size='22' fill='rgba(139,26,26,0.09)'%3ECONFIDENTIAL %E2%80%A2 NOT FOR DISTRIBUTION %E2%80%A2 SST%3C/text%3E%3C/svg%3E"); }
 .ppm-print-notice { display:none; }
 
 @media print {

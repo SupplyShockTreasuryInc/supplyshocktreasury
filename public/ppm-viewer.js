@@ -37,7 +37,7 @@ function loadPdfJs() {
 function stampWatermark(ctx, width, height) {
   const size = Math.max(14, Math.round(width / 34));
   ctx.save();
-  ctx.globalAlpha = 0.2;
+  ctx.globalAlpha = 0.08;
   ctx.fillStyle = "#8b1a1a";
   ctx.font = "bold " + size + "px 'Times New Roman', Times, serif";
   ctx.textAlign = "center";
