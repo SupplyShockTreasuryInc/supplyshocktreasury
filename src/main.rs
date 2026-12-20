@@ -19,7 +19,7 @@ const MAX_TOTAL_BYTES: f64 = 25.0 * 1024.0 * 1024.0;
 const DOCUMENTS_OPEN: bool = true;
 
 /// PDF.js helper, served from public/ppm-viewer.js. Injected only when unlocked.
-const VIEWER_HELPER_JS: &str = "/ppm-viewer.js";
+const VIEWER_HELPER_JS: &str = "/ppm-viewer.js?v=2";
 
 const WATERMARK_TEXT: &str = "CONFIDENTIAL • NOT FOR DISTRIBUTION • SST";
 
@@ -51,8 +51,8 @@ const DOCUMENTS: &[DocumentItem] = &[
         id: "ppm",
         title: "Private Placement Memorandum (PPM)",
         description: "The offering memorandum for SST. View only.",
-        // Placeholder path: put the PPM at public/documents/ppm.pdf when it is ready.
-        pdf_path: Some("/documents/ppm.pdf"),
+        // Flattened, watermarked page images listed in public/documents/ppm/manifest.json.
+        pdf_path: Some("/documents/ppm/manifest.json"),
     },
     DocumentItem {
         id: "officer-biography",
@@ -148,7 +148,54 @@ fn block_event(ev: &web_sys::Event) {
     ev.prevent_default();
 }
 
-const CONTACT_EMAIL: &str = "supplyshocktreas@gmail.com";
+const CONTACT_EMAIL: &str = "info@supplyshocktreasury.com";
+
+/// Scale that fits a page of `page_width` CSS pixels into the viewer stage.
+/// Never enlarges beyond 100%; shrinks on narrow (mobile) screens.
+fn fit_scale_for(stage_ref: NodeRef<leptos::html::Div>, page_width: f64) -> f64 {
+    let Some(stage) = stage_ref.get_untracked() else {
+        return 1.0;
+    };
+    let stage: web_sys::HtmlElement = stage.unchecked_into();
+    // .ppm-stage has 14px padding on each side plus a 1px border.
+    let available = f64::from(stage.client_width()) - 30.0;
+    if available <= 0.0 || page_width <= 0.0 {
+        return 1.0;
+    }
+    (available / page_width).clamp(0.2, 1.0)
+}
+
+/// Page name for a URL hash: #documents, #contact, otherwise home.
+fn page_from_hash() -> &'static str {
+    let hash = web_sys::window()
+        .and_then(|w| w.location().hash().ok())
+        .unwrap_or_default();
+    match hash.trim_start_matches('#').to_ascii_lowercase().as_str() {
+        "documents" => "documents",
+        "contact" => "contact",
+        _ => "home",
+    }
+}
+
+/// Writes the page into the URL hash and adds a browser history entry, so
+/// Refresh, Back, and Forward keep or restore the page.
+fn push_page_hash(target: &str) {
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    let hash = match target {
+        "documents" => "#documents",
+        "contact" => "#contact",
+        _ => "#home",
+    };
+    let current = window.location().hash().unwrap_or_default();
+    if current == hash || (target == "home" && current.is_empty()) {
+        return;
+    }
+    if let Ok(history) = window.history() {
+        let _ = history.push_state_with_url(&JsValue::NULL, "", Some(hash));
+    }
+}
 
 /// Top navigation bar with a hamburger (burger) menu: Home, Documents, Contact.
 /// The menu toggles open and closed, and closes when a link is clicked.
@@ -157,6 +204,7 @@ fn SiteNav(page: ReadSignal<&'static str>, set_page: WriteSignal<&'static str>) 
     let (menu_open, set_menu_open) = signal(false);
     let go = move |target: &'static str| {
         set_page.set(target);
+        push_page_hash(target);
         set_menu_open.set(false);
         if let Some(window) = web_sys::window() {
             window.scroll_to_with_x_and_y(0.0, 0.0);
@@ -252,11 +300,15 @@ fn DocumentViewer() -> impl IntoView {
     let (page_num, set_page_num) = signal(1u32);
     let (page_count, set_page_count) = signal(0u32);
     let (zoom, set_zoom) = signal(1.0f64);
+    // Scale that fits the page to the viewer width (1.0 = 100% of CSS points).
+    let (fit, set_fit) = signal(1.0f64);
+    let (failed, set_failed) = signal(false);
     let (status, set_status) = signal("Loading viewer...".to_string());
     let (ready, set_ready) = signal(false);
     // Bumped on every open/render request so stale async results are ignored.
     let request_id = StoredValue::new(0u64);
     let canvas_ref = NodeRef::<leptos::html::Canvas>::new();
+    let stage_ref = NodeRef::<leptos::html::Div>::new();
 
     let render_current = move || {
         if !ready.get_untracked() || page_count.get_untracked() == 0 {
@@ -266,7 +318,7 @@ fn DocumentViewer() -> impl IntoView {
             return;
         };
         let page = page_num.get_untracked();
-        let scale = zoom.get_untracked();
+        let scale = zoom.get_untracked() * fit.get_untracked();
         let id = request_id.get_value() + 1;
         request_id.set_value(id);
         spawn_local(async move {
@@ -284,8 +336,14 @@ fn DocumentViewer() -> impl IntoView {
                 return;
             }
             match result {
-                Ok(_) => set_status.set(String::new()),
-                Err(msg) => set_status.set(format!("Could not show this page: {msg}")),
+                Ok(_) => {
+                    set_failed.set(false);
+                    set_status.set(String::new());
+                }
+                Err(msg) => {
+                    set_failed.set(true);
+                    set_status.set(format!("Could not show this page: {msg}"));
+                }
             }
         });
     };
@@ -295,6 +353,7 @@ fn DocumentViewer() -> impl IntoView {
         set_page_count.set(0);
         set_page_num.set(1);
         set_ready.set(false);
+        set_failed.set(false);
         let id = request_id.get_value() + 1;
         request_id.set_value(id);
         let Some(path) = item.pdf_path else {
@@ -326,11 +385,33 @@ fn DocumentViewer() -> impl IntoView {
             match opened {
                 Ok(count) => {
                     let count = count.as_f64().unwrap_or(0.0) as u32;
+                    if count == 0 {
+                        set_failed.set(true);
+                        set_status
+                            .set("This document could not be loaded: it has no pages.".to_string());
+                        return;
+                    }
+                    let page_width = match call_viewer("pageSize", &[JsValue::from_f64(1.0)]).await
+                    {
+                        Ok(size) => js_sys::Reflect::get(&size, &JsValue::from_str("width"))
+                            .ok()
+                            .and_then(|w| w.as_f64())
+                            .unwrap_or(612.0),
+                        Err(_) => 612.0,
+                    };
+                    if request_id.get_value() != id {
+                        return;
+                    }
+                    set_fit.set(fit_scale_for(stage_ref, page_width));
+                    set_zoom.set(1.0);
                     set_page_count.set(count);
                     set_ready.set(true);
                     render_current();
                 }
-                Err(msg) => set_status.set(format!("This document could not be loaded: {msg}")),
+                Err(msg) => {
+                    set_failed.set(true);
+                    set_status.set(format!("This document could not be loaded: {msg}"));
+                }
             }
         });
     };
@@ -350,7 +431,6 @@ fn DocumentViewer() -> impl IntoView {
 
     // Protections while the unlocked viewer is on screen: no right-click menu,
     // no dragging, and no Ctrl/Cmd+P (print) or Ctrl/Cmd+S (save).
-    let stage_ref = NodeRef::<leptos::html::Div>::new();
     Effect::new(move |_| {
         let Some(stage) = stage_ref.get() else { return };
         let stage: web_sys::HtmlElement = stage.unchecked_into();
@@ -447,7 +527,11 @@ fn DocumentViewer() -> impl IntoView {
             <span class="ppm-pageinfo" aria-live="polite">
                 {move || {
                     let count = page_count.get();
-                    if count == 0 { "Page - of -".to_string() } else { format!("Page {} of {}", page_num.get(), count) }
+                    if count == 0 {
+                        if failed.get() { "Document unavailable".to_string() } else { "Loading...".to_string() }
+                    } else {
+                        format!("Page {} of {}", page_num.get(), count)
+                    }
                 }}
             </span>
             <button class="btn" on:click=next disabled={move || page_num.get() >= page_count.get()}>"Next"</button>
@@ -464,7 +548,7 @@ fn DocumentViewer() -> impl IntoView {
             }></canvas>
             <div class="ppm-watermark" aria-hidden="true"></div>
         </div>
-        <p class="toast" role="status">{move || status.get()}</p>
+        <p class="toast" class:viewer-error=move || failed.get() role="status">{move || status.get()}</p>
         <p class="note">"View only. This document is confidential and watermarked. Downloading and printing are disabled."</p>
     }
 }
@@ -505,13 +589,13 @@ fn DocumentsPage() -> impl IntoView {
             <div class="elig-lock" aria-hidden=DOCUMENTS_OPEN.to_string()>
                 <h2>"Documents"</h2>
                 <div class="badge">"PPM In Review – Coming Shortly"</div>
-                <p class="doc-preview" role="note"><span class="preview-pill">PREVIEW</span><span>"Preview only. Document subject to change before sale date — date to be determined."</span></p>
+                <p class="doc-preview" role="note"><span class="preview-pill">PREVIEW</span><span>"Preview only — not for execution or distribution."</span></p>
                 <p class="doc-change-notice" role="note">"Document subject to change before sale date — date to be determined."</p>
                 <p class="coming">"The Private Placement Memorandum and other offering documents are under final review. They are not on this site yet and are not available for request or download. When released, they will be view only and shared only with investors the Company has verified under Rule 501(a) for a Rule 506(c) offering."</p>
             </div>
             <div class="elig-body" inert=(!DOCUMENTS_OPEN).then_some("") aria-hidden=(!DOCUMENTS_OPEN).to_string()>
                 <h2>"Documents"</h2>
-                <p class="doc-preview" role="note"><span class="preview-pill">PREVIEW</span><span>"Preview only. Document subject to change before sale date — date to be determined."</span></p>
+                <p class="doc-preview" role="note"><span class="preview-pill">PREVIEW</span><span>"Preview only — not for execution or distribution."</span></p>
                 <p class="doc-change-notice" role="note">"Document subject to change before sale date — date to be determined."</p>
                 <p class="note">{WATERMARK_TEXT}</p>
                 {if DOCUMENTS_OPEN {
@@ -627,6 +711,7 @@ button.doc-item:hover, .doc-item.on { border-color:var(--gold); }
 .ppm-stage canvas { display:inline-block; background:#fff; box-shadow:0 2px 12px rgba(0,0,0,.5); max-width:none; -webkit-user-drag:none; user-select:none; }
 .ppm-watermark { pointer-events:none; position:absolute; inset:0; z-index:3; background-repeat:repeat; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='560' height='240'%3E%3Ctext x='280' y='120' transform='rotate(-30 280 120)' text-anchor='middle' dominant-baseline='middle' font-family='Times New Roman, Times, serif' font-weight='bold' font-size='22' fill='rgba(139,26,26,0.09)'%3ECONFIDENTIAL %E2%80%A2 NOT FOR DISTRIBUTION %E2%80%A2 SST%3C/text%3E%3C/svg%3E"); }
 .ppm-print-notice { display:none; }
+.toast.viewer-error { color:#f5d400; border:1px solid #f5d400; border-radius:6px; padding:10px 12px; margin-top:10px; font-weight:700; }
 
 @media print {
   .documents-page, .ppm-stage, .ppm-toolbar, .doc-catalog { display:none !important; }
@@ -921,7 +1006,18 @@ fn Portal() -> impl IntoView {
 
 #[component]
 fn App() -> impl IntoView {
-    let (page, set_page) = signal("home");
+    let (page, set_page) = signal(page_from_hash());
+    let on_location = Closure::<dyn FnMut(web_sys::Event)>::new(move |_: web_sys::Event| {
+        set_page.set(page_from_hash());
+    });
+    if let Some(window) = web_sys::window() {
+        let _ = window
+            .add_event_listener_with_callback("hashchange", on_location.as_ref().unchecked_ref());
+        let _ = window
+            .add_event_listener_with_callback("popstate", on_location.as_ref().unchecked_ref());
+    }
+    // The app lives for the lifetime of the page, so keep the listener.
+    on_location.forget();
     view! {
         <style>{CSS}</style>
         <SiteNav page=page set_page=set_page />
