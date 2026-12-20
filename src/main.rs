@@ -1,5 +1,6 @@
 use leptos::prelude::*;
-use wasm_bindgen::JsCast;
+use wasm_bindgen::closure::Closure;
+use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::spawn_local;
 
 const ISSUER: &str = "rGwxNtKCdveb5h57cS6d8ZodYGsDSu9dMA";
@@ -8,6 +9,518 @@ const INTAKE_WORKER: &str = "https://sst-intake.supplyshocktreas.workers.dev/";
 const ELIGIBILITY_OPEN: bool = false;
 const MAX_FILES: usize = 10;
 const MAX_TOTAL_BYTES: f64 = 25.0 * 1024.0 * 1024.0;
+// ---------------------------------------------------------------------------
+// Documents page: watermarked, view-only PDF.js viewer with a data-driven catalog.
+// ---------------------------------------------------------------------------
+
+/// Lock for the whole Documents page. Tied to the eligibility lock, so the
+/// Documents page cannot open while eligibility is still locked.
+const DOCUMENTS_OPEN: bool = ELIGIBILITY_OPEN;
+
+/// PDF.js helper, served from public/ppm-viewer.js. Injected only when unlocked.
+const VIEWER_HELPER_JS: &str = "/ppm-viewer.js";
+
+const WATERMARK_TEXT: &str = "CONFIDENTIAL • NOT FOR DISTRIBUTION • SST";
+
+/// One view-only document in the Documents catalog.
+struct DocumentItem {
+    /// Stable key, also used for button ids.
+    id: &'static str,
+    title: &'static str,
+    description: &'static str,
+    /// Site path of the PDF, or None while the PDF has not been added yet.
+    /// Files placed in public/ are copied to the site root by the deploy
+    /// workflow (cp -a public/. dist/), so public/documents/x.pdf is /documents/x.pdf.
+    pdf_path: Option<&'static str>,
+}
+
+/// Documents shown on the Documents page, in display order.
+///
+/// To add another view-only document later, add one more DocumentItem here:
+///     DocumentItem {
+///         id: "subscription-agreement",
+///         title: "Subscription Agreement",
+///         description: "Short description.",
+///         pdf_path: Some("/documents/subscription-agreement.pdf"),
+///     },
+/// and place the PDF at public/documents/subscription-agreement.pdf.
+/// Use pdf_path: None for an entry whose PDF is not ready; it shows as "Not yet available".
+const DOCUMENTS: &[DocumentItem] = &[
+    DocumentItem {
+        id: "ppm",
+        title: "Private Placement Memorandum (PPM)",
+        description: "The offering memorandum for SST. View only.",
+        // Placeholder path: put the PPM at public/documents/ppm.pdf when it is ready.
+        pdf_path: Some("/documents/ppm.pdf"),
+    },
+    DocumentItem {
+        id: "officer-biography",
+        title: "Officer Biography",
+        description: "Placeholder. Add the PDF later.",
+        // Later: public/documents/officer-biography.pdf -> Some("/documents/officer-biography.pdf")
+        pdf_path: None,
+    },
+    DocumentItem {
+        id: "opening-balance-sheet",
+        title: "Opening Balance Sheet",
+        description: "Placeholder. Add the PDF later.",
+        // Later: public/documents/opening-balance-sheet.pdf -> Some("/documents/opening-balance-sheet.pdf")
+        pdf_path: None,
+    },
+];
+
+const MIN_ZOOM: f64 = 0.5;
+const MAX_ZOOM: f64 = 3.0;
+const ZOOM_STEP: f64 = 0.25;
+
+fn js_error(value: JsValue) -> String {
+    value
+        .as_string()
+        .or_else(|| js_sys::Error::from(value).message().as_string())
+        .unwrap_or_else(|| "Unknown viewer error".to_string())
+}
+
+fn viewer_api() -> Option<JsValue> {
+    let api = js_sys::Reflect::get(&js_sys::global(), &JsValue::from_str("sstPpmViewer")).ok()?;
+    (!api.is_undefined() && !api.is_null()).then_some(api)
+}
+
+/// Loads /ppm-viewer.js once, as a module script. Only called when unlocked.
+async fn ensure_viewer_helper() -> Result<JsValue, String> {
+    if let Some(api) = viewer_api() {
+        return Ok(api);
+    }
+    let document = web_sys::window()
+        .and_then(|w| w.document())
+        .ok_or("No document.")?;
+    if document.get_element_by_id("sst-viewer-helper").is_none() {
+        let script = document
+            .create_element("script")
+            .map_err(js_error)?
+            .dyn_into::<web_sys::HtmlScriptElement>()
+            .map_err(|_| "Could not create the viewer script.".to_string())?;
+        script.set_id("sst-viewer-helper");
+        script.set_type("module");
+        script.set_src(VIEWER_HELPER_JS);
+        document
+            .body()
+            .ok_or("No page body.")?
+            .append_child(&script)
+            .map_err(js_error)?;
+    }
+    // Module scripts run asynchronously; wait (up to ~15 s) for the helper to register.
+    for _ in 0..300 {
+        if let Some(api) = viewer_api() {
+            return Ok(api);
+        }
+        sleep_ms(50).await;
+    }
+    Err("The document viewer could not be loaded.".to_string())
+}
+
+async fn sleep_ms(ms: i32) {
+    let promise = js_sys::Promise::new(&mut |resolve, _| {
+        if let Some(window) = web_sys::window() {
+            let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, ms);
+        }
+    });
+    let _ = wasm_bindgen_futures::JsFuture::from(promise).await;
+}
+
+async fn call_viewer(method: &str, args: &[JsValue]) -> Result<JsValue, String> {
+    let api = viewer_api().ok_or("The document viewer is not loaded.")?;
+    let func = js_sys::Reflect::get(&api, &JsValue::from_str(method))
+        .map_err(js_error)?
+        .dyn_into::<js_sys::Function>()
+        .map_err(|_| format!("Viewer method {method} is missing."))?;
+    let arg_array = js_sys::Array::new();
+    for arg in args {
+        arg_array.push(arg);
+    }
+    let result = func.apply(&api, &arg_array).map_err(js_error)?;
+    wasm_bindgen_futures::JsFuture::from(js_sys::Promise::resolve(&result))
+        .await
+        .map_err(js_error)
+}
+
+fn block_event(ev: &web_sys::Event) {
+    ev.prevent_default();
+}
+
+const CONTACT_EMAIL: &str = "supplyshocktreas@gmail.com";
+
+/// Top navigation bar with a hamburger (burger) menu: Home, Documents, Contact.
+/// The menu toggles open and closed, and closes when a link is clicked.
+#[component]
+fn SiteNav(page: ReadSignal<&'static str>, set_page: WriteSignal<&'static str>) -> impl IntoView {
+    let (menu_open, set_menu_open) = signal(false);
+    let go = move |target: &'static str| {
+        set_page.set(target);
+        set_menu_open.set(false);
+        if let Some(window) = web_sys::window() {
+            window.scroll_to_with_x_and_y(0.0, 0.0);
+        }
+    };
+    let label = move || match page.get() {
+        "documents" => "Documents",
+        "contact" => "Contact",
+        _ => "Home",
+    };
+
+    view! {
+        <nav class="topbar" aria-label="Site sections">
+            <span class="topbar-brand">"SUPPLY SHOCK TREASURY"</span>
+            <span class="topbar-current">{label}</span>
+            <button
+                class="burger"
+                class:open=move || menu_open.get()
+                aria-label="Menu"
+                aria-controls="site-menu"
+                aria-expanded=move || menu_open.get().to_string()
+                on:click=move |_| set_menu_open.update(|open| *open = !*open)
+            >
+                <span class="burger-line"></span>
+                <span class="burger-line"></span>
+                <span class="burger-line"></span>
+            </button>
+            <div id="site-menu" class="menu" class:open=move || menu_open.get() hidden=move || !menu_open.get()>
+                <button class="menulink" class:on=move || page.get() == "home" aria-current=move || (page.get() == "home").then_some("page") on:click=move |_| go("home")>"Home"</button>
+                <button class="menulink" class:on=move || page.get() == "documents" aria-current=move || (page.get() == "documents").then_some("page") on:click=move |_| go("documents")>"Documents"</button>
+                <button class="menulink" class:on=move || page.get() == "contact" aria-current=move || (page.get() == "contact").then_some("page") on:click=move |_| go("contact")>"Contact"</button>
+            </div>
+        </nav>
+    }
+}
+
+/// Contact page: direct email link plus a simple subject/message form that opens
+/// the visitor's email app with a prepared message to the Company.
+#[component]
+fn ContactPage() -> impl IntoView {
+    let (subject, set_subject) = signal(String::new());
+    let (message, set_message) = signal(String::new());
+    let mailto = move || {
+        let subject = subject.get();
+        let message = message.get();
+        let mut href = format!("mailto:{CONTACT_EMAIL}");
+        let mut params = Vec::new();
+        if !subject.trim().is_empty() {
+            params.push(format!(
+                "subject={}",
+                String::from(js_sys::encode_uri_component(subject.trim()))
+            ));
+        }
+        if !message.trim().is_empty() {
+            params.push(format!(
+                "body={}",
+                String::from(js_sys::encode_uri_component(message.trim()))
+            ));
+        }
+        if !params.is_empty() {
+            href.push('?');
+            href.push_str(&params.join("&"))
+        }
+        href
+    };
+
+    view! {
+        <section class="card contact-page">
+            <h2>"Contact"</h2>
+            <p>"Email Supply Shock Treasury, Inc. directly:"</p>
+            <div class="row">
+                <a class="mono contact-email" href=format!("mailto:{CONTACT_EMAIL}")>{CONTACT_EMAIL}</a>
+                <CopyButton value=CONTACT_EMAIL.to_string() label="Copy" />
+            </div>
+
+            <h3 class="contact-sub">"Write a message"</h3>
+            <label for="c-subject">"Subject"</label>
+            <input id="c-subject" type="text" prop:value=move || subject.get() on:input=move |ev| set_subject.set(event_target_value(&ev)) />
+            <label for="c-message">"Message"</label>
+            <textarea id="c-message" rows="6" prop:value=move || message.get() on:input=move |ev| set_message.set(event_target_value(&ev))></textarea>
+            <div class="row" style="margin-top:14px;">
+                <a class="btn" href=mailto>"Open in email app"</a>
+            </div>
+            <p class="note">"This opens your own email app with the message addressed to the Company. Nothing is sent from this page. Do not include a Social Security number or bank details in email."</p>
+        </section>
+    }
+}
+
+/// The unlocked viewer. Only mounted when DOCUMENTS_OPEN is true.
+#[component]
+fn DocumentViewer() -> impl IntoView {
+    let (selected, set_selected) = signal(0usize);
+    let (page_num, set_page_num) = signal(1u32);
+    let (page_count, set_page_count) = signal(0u32);
+    let (zoom, set_zoom) = signal(1.0f64);
+    let (status, set_status) = signal("Loading viewer...".to_string());
+    let (ready, set_ready) = signal(false);
+    // Bumped on every open/render request so stale async results are ignored.
+    let request_id = StoredValue::new(0u64);
+    let canvas_ref = NodeRef::<leptos::html::Canvas>::new();
+
+    let render_current = move || {
+        if !ready.get_untracked() || page_count.get_untracked() == 0 {
+            return;
+        }
+        let Some(canvas) = canvas_ref.get_untracked() else {
+            return;
+        };
+        let page = page_num.get_untracked();
+        let scale = zoom.get_untracked();
+        let id = request_id.get_value() + 1;
+        request_id.set_value(id);
+        spawn_local(async move {
+            let canvas: web_sys::HtmlCanvasElement = canvas.unchecked_into();
+            let result = call_viewer(
+                "render",
+                &[
+                    canvas.into(),
+                    JsValue::from_f64(f64::from(page)),
+                    JsValue::from_f64(scale),
+                ],
+            )
+            .await;
+            if request_id.get_value() != id {
+                return;
+            }
+            match result {
+                Ok(_) => set_status.set(String::new()),
+                Err(msg) => set_status.set(format!("Could not show this page: {msg}")),
+            }
+        });
+    };
+
+    let open_selected = move || {
+        let item = &DOCUMENTS[selected.get_untracked().min(DOCUMENTS.len() - 1)];
+        set_page_count.set(0);
+        set_page_num.set(1);
+        set_ready.set(false);
+        let id = request_id.get_value() + 1;
+        request_id.set_value(id);
+        let Some(path) = item.pdf_path else {
+            set_status.set(format!("{} is not yet available.", item.title));
+            if viewer_api().is_some() {
+                spawn_local(async move {
+                    let _ = call_viewer("close", &[]).await;
+                });
+            }
+            if let Some(canvas) = canvas_ref.get_untracked() {
+                let canvas: web_sys::HtmlCanvasElement = canvas.unchecked_into();
+                canvas.set_width(0);
+                canvas.set_height(0);
+                let _ = web_sys::HtmlElement::style(&canvas).set_property("width", "0");
+                let _ = web_sys::HtmlElement::style(&canvas).set_property("height", "0");
+            }
+            return;
+        };
+        set_status.set(format!("Loading {}...", item.title));
+        spawn_local(async move {
+            let opened = async {
+                ensure_viewer_helper().await?;
+                call_viewer("open", &[JsValue::from_str(path)]).await
+            }
+            .await;
+            if request_id.get_value() != id {
+                return;
+            }
+            match opened {
+                Ok(count) => {
+                    let count = count.as_f64().unwrap_or(0.0) as u32;
+                    set_page_count.set(count);
+                    set_ready.set(true);
+                    render_current();
+                }
+                Err(msg) => set_status.set(format!("This document could not be loaded: {msg}")),
+            }
+        });
+    };
+
+    // Open the selected document when the viewer mounts and whenever the selection changes.
+    Effect::new(move |_| {
+        selected.get();
+        open_selected();
+    });
+
+    // Re-render when the page or zoom changes.
+    Effect::new(move |_| {
+        page_num.get();
+        zoom.get();
+        render_current();
+    });
+
+    // Protections while the unlocked viewer is on screen: no right-click menu,
+    // no dragging, and no Ctrl/Cmd+P (print) or Ctrl/Cmd+S (save).
+    let stage_ref = NodeRef::<leptos::html::Div>::new();
+    Effect::new(move |_| {
+        let Some(stage) = stage_ref.get() else { return };
+        let stage: web_sys::HtmlElement = stage.unchecked_into();
+        if stage.dataset().get("protected").is_some() {
+            return;
+        }
+        let _ = stage.dataset().set("protected", "1");
+        let on_block =
+            Closure::<dyn FnMut(web_sys::Event)>::new(|ev: web_sys::Event| block_event(&ev));
+        let _ = stage
+            .add_event_listener_with_callback("contextmenu", on_block.as_ref().unchecked_ref());
+        let _ =
+            stage.add_event_listener_with_callback("dragstart", on_block.as_ref().unchecked_ref());
+        on_block.forget();
+    });
+
+    let key_handler =
+        StoredValue::<Option<Closure<dyn FnMut(web_sys::KeyboardEvent)>>, LocalStorage>::new_local(
+            None,
+        );
+    Effect::new(move |_| {
+        if key_handler.with_value(|h| h.is_some()) {
+            return;
+        }
+        let handler =
+            Closure::<dyn FnMut(web_sys::KeyboardEvent)>::new(|ev: web_sys::KeyboardEvent| {
+                let key = ev.key().to_ascii_lowercase();
+                if (ev.ctrl_key() || ev.meta_key()) && (key == "p" || key == "s") {
+                    ev.prevent_default();
+                    ev.stop_propagation();
+                }
+            });
+        if let Some(window) = web_sys::window() {
+            let _ = window.add_event_listener_with_callback_and_bool(
+                "keydown",
+                handler.as_ref().unchecked_ref(),
+                true,
+            );
+        }
+        key_handler.set_value(Some(handler));
+    });
+
+    on_cleanup(move || {
+        let handler = key_handler.try_update_value(|h| h.take()).flatten();
+        if let Some(handler) = handler {
+            if let Some(window) = web_sys::window() {
+                let _ = window.remove_event_listener_with_callback_and_bool(
+                    "keydown",
+                    handler.as_ref().unchecked_ref(),
+                    true,
+                );
+            }
+        }
+        if viewer_api().is_some() {
+            spawn_local(async move {
+                let _ = call_viewer("close", &[]).await;
+            });
+        }
+    });
+
+    let prev = move |_| set_page_num.update(|p| *p = (*p).saturating_sub(1).max(1));
+    let next = move |_| {
+        let count = page_count.get_untracked();
+        set_page_num.update(|p| *p = (*p + 1).min(count.max(1)));
+    };
+    let zoom_out = move |_| set_zoom.update(|z| *z = (*z - ZOOM_STEP).max(MIN_ZOOM));
+    let zoom_in = move |_| set_zoom.update(|z| *z = (*z + ZOOM_STEP).min(MAX_ZOOM));
+
+    view! {
+        <div class="doc-catalog" role="list" aria-label="Documents">
+            {DOCUMENTS
+                .iter()
+                .enumerate()
+                .map(|(i, item)| {
+                    view! {
+                        <button
+                            id=format!("doc-{}", item.id)
+                            class="doc-item"
+                            class:on=move || selected.get() == i
+                            role="listitem"
+                            aria-pressed=move || (selected.get() == i).to_string()
+                            on:click=move |_| set_selected.set(i)
+                        >
+                            <span class="doc-title">{item.title}</span>
+                            <span class="doc-desc">{if item.pdf_path.is_some() { item.description } else { "Not yet available" }}</span>
+                        </button>
+                    }
+                })
+                .collect_view()}
+        </div>
+
+        <div class="ppm-toolbar" role="toolbar" aria-label="Document viewer controls">
+            <button class="btn" on:click=prev disabled=move || page_num.get() <= 1>"Previous"</button>
+            <span class="ppm-pageinfo" aria-live="polite">
+                {move || {
+                    let count = page_count.get();
+                    if count == 0 { "Page - of -".to_string() } else { format!("Page {} of {}", page_num.get(), count) }
+                }}
+            </span>
+            <button class="btn" on:click=next disabled={move || page_num.get() >= page_count.get()}>"Next"</button>
+            <span class="ppm-sep"></span>
+            <button class="btn" on:click=zoom_out disabled=move || zoom.get() <= MIN_ZOOM>"Zoom -"</button>
+            <span class="ppm-pageinfo">{move || format!("{}%", (zoom.get() * 100.0).round())}</span>
+            <button class="btn" on:click=zoom_in disabled={move || zoom.get() >= MAX_ZOOM}>"Zoom +"</button>
+        </div>
+
+        <div class="ppm-stage" node_ref=stage_ref on:contextmenu=|ev| ev.prevent_default()>
+            <canvas id="ppm-canvas" node_ref=canvas_ref aria-label=move || {
+                let item = &DOCUMENTS[selected.get().min(DOCUMENTS.len() - 1)];
+                format!("{} (view only, watermarked)", item.title)
+            }></canvas>
+            <div class="ppm-watermark" aria-hidden="true"></div>
+        </div>
+        <p class="toast" role="status">{move || status.get()}</p>
+        <p class="note">"View only. This document is confidential and watermarked. Downloading and printing are disabled."</p>
+    }
+}
+
+/// Locked placeholder shown (blurred) behind the overlay. Contains no PDF path
+/// and never loads the viewer helper, PDF.js, or any PDF.
+#[component]
+fn DocumentsPlaceholder() -> impl IntoView {
+    view! {
+        <div class="doc-catalog">
+            {DOCUMENTS
+                .iter()
+                .map(|item| {
+                    view! {
+                        <div class="doc-item">
+                            <span class="doc-title">{item.title}</span>
+                            <span class="doc-desc">"Coming shortly"</span>
+                        </div>
+                    }
+                })
+                .collect_view()}
+        </div>
+        <div class="ppm-toolbar">
+            <span class="btn">"Previous"</span>
+            <span class="ppm-pageinfo">"Page - of -"</span>
+            <span class="btn">"Next"</span>
+        </div>
+        <div class="ppm-stage ppm-stage-empty">
+            <div class="ppm-watermark" aria-hidden="true"></div>
+        </div>
+    }
+}
+
+#[component]
+fn DocumentsPage() -> impl IntoView {
+    view! {
+        <section class="card elig documents-page" class:locked=!DOCUMENTS_OPEN>
+            <div class="elig-lock" aria-hidden=DOCUMENTS_OPEN.to_string()>
+                <h2>"Documents"</h2>
+                <div class="badge">"PPM In Review – Coming Shortly"</div>
+                <p class="doc-change-notice" role="note">"Document subject to change before sale date — date to be determined."</p>
+                <p class="coming">"The Private Placement Memorandum and other offering documents are under final review. They are not on this site yet and are not available for request or download. When released, they will be view only and shared only with investors the Company has verified under Rule 501(a) for a Rule 506(c) offering."</p>
+            </div>
+            <div class="elig-body" inert=(!DOCUMENTS_OPEN).then_some("") aria-hidden=(!DOCUMENTS_OPEN).to_string()>
+                <h2>"Documents"</h2>
+                <p class="doc-change-notice" role="note">"Document subject to change before sale date — date to be determined."</p>
+                <p class="note">{WATERMARK_TEXT}</p>
+                {if DOCUMENTS_OPEN {
+                    view! { <DocumentViewer /> }.into_any()
+                } else {
+                    view! { <DocumentsPlaceholder /> }.into_any()
+                }}
+            </div>
+        </section>
+        <p class="ppm-print-notice">"Printing disabled for confidential documents."</p>
+    }
+}
 
 const RLUSD_QR: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUoAAAFKAQAAAABTUiuoAAACTElEQVR4nO2bQY7jIBBFfwWkLEHKAXIUfIM569zAHCUHaMksI2H9WVA47lmMkoXHSF0srKZ5iy+Vqgo+RIg3R768SwKGGmroBSiiYyoiOo2ryFQ8+pIfRKuhcCRJLYk5AuTjSs6hAokkuRwrwNCPUM2eUCETHPV/EWipNh0uwNDP0eJBskLkXsH5/wsw9AM0kDIBQHr4UwQY+u/RovLaxjMLwBwhRPEVCARQjhNg6IfRWkUn5VYlLbsPkNuaO0yAoR+g4G4sjpzhqC0r7Nc4n67V0AtQPNoBS+4VMoXnlmoeMmEVZDtvjYGiZRQXtE0gyQpNqy3V2l+nazVUw5MWx/ZBqK066hSOLXgWrfNRqFEBzSOkV/MKGjLrW6OgGq3UPxoyVgA9ZPo5XauhrRJqy1q06rWVRPUJNd9O12rolltbRm19a9vBo2XZ6VoN3aGciwfS40o1eftVinnwA6GtM+3t914ENctE7nUQrT8cbT6hICxgju7bWokQhC+vjuHpWg3te4s23P6VRtsibleS1reGQIOejruN0YvgDEegXAkUc56GQdWDF4l9q5EjIBPWfm18sABD3xweWv8qWntKy61qMsFVoESh3W8Ngm7OE7QcvvymzYgyn3AUtHvwzbIA+hG5e/DbqkVrGLS/eSKR5dpvI7GKSNxePw2i1VAdxYNzeIq+ogkVnLH26VhafyT699sm0UA9hfnXVzs22yuasdDXUUs9qNcpq4ggm/M0Bvr9zVME0u8bgQJIWiIIrD39TtdqqNgvggw19BD0D6piohcPfmOnAAAAAElFTkSuQmCC";
 
@@ -71,7 +584,52 @@ input[type=text], input[type=email], select { width:100%; background:#08192c; co
 input[type=file] { width:100%; color:var(--muted); font-family:inherit; font-size:14px; }
 button.btn:disabled { opacity:.55; cursor:default; }
 
+/* Top navigation bar and hamburger menu */
+.topbar { position:sticky; top:0; z-index:20; display:flex; align-items:center; gap:14px; padding:10px 20px; background:#06101f; border-bottom:1px solid var(--line); }
+.topbar-brand { color:var(--gold); letter-spacing:.12em; font-size:14px; font-weight:700; }
+.topbar-current { color:var(--muted); font-size:13px; letter-spacing:.08em; text-transform:uppercase; margin-left:auto; }
+button.burger { appearance:none; display:flex; flex-direction:column; justify-content:center; gap:5px; width:44px; height:40px; padding:8px 9px; border:1px solid var(--gold); border-radius:4px; background:transparent; cursor:pointer; }
+button.burger:hover, button.burger.open { background:rgba(197,160,89,.12); }
+.burger-line { display:block; height:2px; width:100%; background:var(--gold); border-radius:2px; transition:transform .18s ease, opacity .18s ease; }
+button.burger.open .burger-line:nth-child(1) { transform:translateY(7px) rotate(45deg); }
+button.burger.open .burger-line:nth-child(2) { opacity:0; }
+button.burger.open .burger-line:nth-child(3) { transform:translateY(-7px) rotate(-45deg); }
+.menu { position:absolute; right:20px; top:calc(100% + 6px); min-width:220px; display:flex; flex-direction:column; background:var(--card); border:1px solid var(--gold); border-radius:6px; box-shadow:0 8px 24px rgba(0,0,0,.45); overflow:hidden; }
+.menu[hidden] { display:none; }
+button.menulink { appearance:none; text-align:left; border:0; border-bottom:1px solid var(--line); background:transparent; color:var(--text); font-family:inherit; font-size:15px; letter-spacing:.1em; text-transform:uppercase; padding:13px 18px; cursor:pointer; }
+button.menulink:last-child { border-bottom:0; }
+button.menulink:hover, button.menulink.on { background:rgba(197,160,89,.12); color:var(--gold); }
+
+/* Contact page */
+.contact-email { display:inline-block; font-size:16px; }
+.contact-sub { margin:22px 0 4px; color:var(--gold); letter-spacing:.04em; font-size:16px; }
+textarea { width:100%; background:#08192c; color:var(--text); border:1px solid var(--line); border-radius:4px; padding:8px 10px; font-family:inherit; font-size:14px; resize:vertical; }
+
+/* Documents page and view-only viewer */
+.doc-change-notice { margin:6px 0 12px; padding:10px 14px; border:1px solid #f5d400; border-radius:6px; background:rgba(230,194,0,.12); color:#f5d400; font-weight:700; font-size:15px; letter-spacing:.02em; text-align:center; }
+.elig.locked .elig-lock .doc-change-notice { max-width:720px; }
+.doc-catalog { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:12px; margin:12px 0; }
+.doc-item { appearance:none; display:flex; flex-direction:column; gap:4px; text-align:left; border:1px solid var(--line); border-radius:6px; background:#08192c; color:var(--text); font-family:inherit; padding:12px 14px; cursor:pointer; }
+button.doc-item:hover, .doc-item.on { border-color:var(--gold); }
+.doc-item.on { background:rgba(197,160,89,.12); }
+.doc-title { color:var(--gold); font-size:15px; letter-spacing:.03em; }
+.doc-desc { color:var(--muted); font-size:12.5px; }
+.ppm-toolbar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:10px 0; }
+.ppm-pageinfo { color:var(--muted); font-size:13.5px; min-width:90px; text-align:center; }
+.ppm-sep { flex:1 1 auto; }
+.ppm-stage { position:relative; overflow:auto; max-height:80vh; min-height:420px; background:#1a1a1a; border:1px solid var(--line); border-radius:6px; padding:14px; text-align:center; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+.ppm-stage canvas { display:inline-block; background:#fff; box-shadow:0 2px 12px rgba(0,0,0,.5); max-width:none; -webkit-user-drag:none; user-select:none; }
+.ppm-watermark { pointer-events:none; position:absolute; inset:0; z-index:3; background-repeat:repeat; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='560' height='240'%3E%3Ctext x='280' y='120' transform='rotate(-30 280 120)' text-anchor='middle' dominant-baseline='middle' font-family='Times New Roman, Times, serif' font-weight='bold' font-size='22' fill='rgba(139,26,26,0.22)'%3ECONFIDENTIAL %E2%80%A2 NOT FOR DISTRIBUTION %E2%80%A2 SST%3C/text%3E%3C/svg%3E"); }
+.ppm-print-notice { display:none; }
+
+@media print {
+  .documents-page, .ppm-stage, .ppm-toolbar, .doc-catalog { display:none !important; }
+  .ppm-print-notice { display:block !important; color:#000; font-size:16px; font-weight:700; }
+}
+
 @media (max-width:760px) {
+  .doc-catalog { grid-template-columns:1fr; }
+
   header.site { flex-direction:column; align-items:flex-start; }
   .logo { width:120px; height:120px; }
   .grid, .form-grid { grid-template-columns:1fr; }
@@ -82,18 +640,30 @@ button.btn:disabled { opacity:.55; cursor:default; }
 fn copy_text(value: String, flag: WriteSignal<String>) {
     spawn_local(async move {
         let ok = copy_to_clipboard(&value).await;
-        flag.set(if ok { "Copied".to_string() } else { "Copy failed".to_string() });
+        flag.set(if ok {
+            "Copied".to_string()
+        } else {
+            "Copy failed".to_string()
+        });
     });
 }
 
 async fn copy_to_clipboard(text: &str) -> bool {
-    let Some(window) = web_sys::window() else { return false };
-    wasm_bindgen_futures::JsFuture::from(window.navigator().clipboard().write_text(text)).await.is_ok()
+    let Some(window) = web_sys::window() else {
+        return false;
+    };
+    wasm_bindgen_futures::JsFuture::from(window.navigator().clipboard().write_text(text))
+        .await
+        .is_ok()
 }
 
 fn val(id: &str) -> String {
-    let Some(window) = web_sys::window() else { return String::new() };
-    let Some(doc) = window.document() else { return String::new() };
+    let Some(window) = web_sys::window() else {
+        return String::new();
+    };
+    let Some(doc) = window.document() else {
+        return String::new();
+    };
     doc.get_element_by_id(id)
         .and_then(|el| el.dyn_into::<web_sys::HtmlInputElement>().ok())
         .map(|el| el.value())
@@ -102,8 +672,12 @@ fn val(id: &str) -> String {
 
 /// Files chosen in the step 3 upload input.
 fn chosen_files() -> Vec<web_sys::File> {
-    let Some(window) = web_sys::window() else { return Vec::new() };
-    let Some(doc) = window.document() else { return Vec::new() };
+    let Some(window) = web_sys::window() else {
+        return Vec::new();
+    };
+    let Some(doc) = window.document() else {
+        return Vec::new();
+    };
     let Some(list) = doc
         .get_element_by_id("p-files")
         .and_then(|el| el.dyn_into::<web_sys::HtmlInputElement>().ok())
@@ -158,7 +732,10 @@ async fn submit_intake(intake: Intake) -> Result<(), String> {
     if response.ok() {
         Ok(())
     } else {
-        Err(format!("The intake service refused the submission (HTTP {}).", response.status()))
+        Err(format!(
+            "The intake service refused the submission (HTTP {}).",
+            response.status()
+        ))
     }
 }
 
@@ -180,7 +757,8 @@ fn Portal() -> impl IntoView {
     let (worth, set_worth) = signal(false);
     let (license, set_license) = signal(false);
     let (entity, set_entity) = signal(false);
-    let qualifies = move || income.get() || joint.get() || worth.get() || license.get() || entity.get();
+    let qualifies =
+        move || income.get() || joint.get() || worth.get() || license.get() || entity.get();
 
     let (status, set_status) = signal(String::new());
     let (sending, set_sending) = signal(false);
@@ -197,7 +775,10 @@ fn Portal() -> impl IntoView {
         let wallet = val("p-wallet").trim().to_string();
 
         if name.is_empty() || email.is_empty() || state.is_empty() {
-            set_status.set("Go back to step 1 and fill in your legal name, email, and state of residence.".to_string());
+            set_status.set(
+                "Go back to step 1 and fill in your legal name, email, and state of residence."
+                    .to_string(),
+            );
             return;
         }
         if !email.contains('@') || !email.contains('.') {
@@ -220,18 +801,37 @@ fn Portal() -> impl IntoView {
         }
         let total: f64 = files.iter().map(|f| f.size()).sum();
         if total > MAX_TOTAL_BYTES {
-            set_status.set("The attached files are too large together. Keep them under 25 MB.".to_string());
+            set_status.set(
+                "The attached files are too large together. Keep them under 25 MB.".to_string(),
+            );
             return;
         }
 
         let mut paths = Vec::new();
-        if income.get_untracked() { paths.push("Income over $200,000"); }
-        if joint.get_untracked() { paths.push("Joint income over $300,000"); }
-        if worth.get_untracked() { paths.push("Net worth over $1,000,000 excluding primary residence"); }
-        if license.get_untracked() { paths.push("Series 7, 65, or 82 in good standing"); }
-        if entity.get_untracked() { paths.push("Entity with $5,000,000 in assets, or all owners accredited"); }
+        if income.get_untracked() {
+            paths.push("Income over $200,000");
+        }
+        if joint.get_untracked() {
+            paths.push("Joint income over $300,000");
+        }
+        if worth.get_untracked() {
+            paths.push("Net worth over $1,000,000 excluding primary residence");
+        }
+        if license.get_untracked() {
+            paths.push("Series 7, 65, or 82 in good standing");
+        }
+        if entity.get_untracked() {
+            paths.push("Entity with $5,000,000 in assets, or all owners accredited");
+        }
 
-        let intake = Intake { name, email, state, wallet, categories: paths.join("; "), files };
+        let intake = Intake {
+            name,
+            email,
+            state,
+            wallet,
+            categories: paths.join("; "),
+            files,
+        };
         set_sending.set(true);
         set_status.set("Sending...".to_string());
         spawn_local(async move {
@@ -315,8 +915,10 @@ fn Portal() -> impl IntoView {
 
 #[component]
 fn App() -> impl IntoView {
+    let (page, set_page) = signal("home");
     view! {
         <style>{CSS}</style>
+        <SiteNav page=page set_page=set_page />
         <div class="wrap">
             <header class="site">
                 <img class="logo" src="/sts-logo.png" width="150" height="150" alt="Supply Shock Treasury crest" />
@@ -326,6 +928,16 @@ fn App() -> impl IntoView {
                 </div>
             </header>
 
+
+            <Show when=move || page.get() == "documents">
+                <DocumentsPage />
+            </Show>
+
+            <Show when=move || page.get() == "contact">
+                <ContactPage />
+            </Show>
+
+            <Show when=move || page.get() == "home">
             <section class="alert">
                 <div class="tri"></div>
                 <div>
@@ -397,6 +1009,7 @@ fn App() -> impl IntoView {
                 <p>"SEC Regulation D, Rule 506(c). SST tokens are restricted non-voting securities. They have not been registered under the Securities Act of 1933 or any state securities law. They are not common stock and do not convert into common stock. They are not listed on any public exchange or decentralized exchange. SST must be held for 12 months under Rule 144. This offering is made only to verified accredited investors. You may lose your entire investment. Funds may be spent as soon as a subscription is accepted. The SEC has not approved or disapproved this offering. Any representation to the contrary is a criminal offense."</p>
                 <p>"Supply Shock Treasury, Inc. | P26000053379 | EIN 43-2801485 | DeFuniak Springs, Florida"</p>
             </footer>
+            </Show>
         </div>
     }
 }
