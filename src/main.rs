@@ -19,7 +19,7 @@ const MAX_TOTAL_BYTES: f64 = 25.0 * 1024.0 * 1024.0;
 const DOCUMENTS_OPEN: bool = true;
 
 /// PDF.js helper, served from public/ppm-viewer.js. Injected only when unlocked.
-const VIEWER_HELPER_JS: &str = "/ppm-viewer.js?v=2";
+const VIEWER_HELPER_JS: &str = "/ppm-viewer.js?v=3";
 
 const WATERMARK_TEXT: &str = "CONFIDENTIAL • NOT FOR DISTRIBUTION • SST";
 
