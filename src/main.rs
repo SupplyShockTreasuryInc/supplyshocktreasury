@@ -4,7 +4,11 @@ use wasm_bindgen_futures::spawn_local;
 
 const ISSUER: &str = "rGwxNtKCdveb5h57cS6d8ZodYGsDSu9dMA";
 const RLUSD: &str = "rGbpCC4eukTzXzPY2ivXWiKKv4rjKwGyEj";
-const INTAKE: &str = "supplyshocktreas@gmail.com";
+const INTAKE_WORKER: &str = "https://sst-intake.supplyshocktreas.workers.dev/";
+const ELIGIBILITY_OPEN: bool = false;
+const MAX_FILES: usize = 10;
+const MAX_TOTAL_BYTES: f64 = 25.0 * 1024.0 * 1024.0;
+
 const RLUSD_QR: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUoAAAFKAQAAAABTUiuoAAACTElEQVR4nO2bQY7jIBBFfwWkLEHKAXIUfIM569zAHCUHaMksI2H9WVA47lmMkoXHSF0srKZ5iy+Vqgo+RIg3R768SwKGGmroBSiiYyoiOo2ryFQ8+pIfRKuhcCRJLYk5AuTjSs6hAokkuRwrwNCPUM2eUCETHPV/EWipNh0uwNDP0eJBskLkXsH5/wsw9AM0kDIBQHr4UwQY+u/RovLaxjMLwBwhRPEVCARQjhNg6IfRWkUn5VYlLbsPkNuaO0yAoR+g4G4sjpzhqC0r7Nc4n67V0AtQPNoBS+4VMoXnlmoeMmEVZDtvjYGiZRQXtE0gyQpNqy3V2l+nazVUw5MWx/ZBqK066hSOLXgWrfNRqFEBzSOkV/MKGjLrW6OgGq3UPxoyVgA9ZPo5XauhrRJqy1q06rWVRPUJNd9O12rolltbRm19a9vBo2XZ6VoN3aGciwfS40o1eftVinnwA6GtM+3t914ENctE7nUQrT8cbT6hICxgju7bWokQhC+vjuHpWg3te4s23P6VRtsibleS1reGQIOejruN0YvgDEegXAkUc56GQdWDF4l9q5EjIBPWfm18sABD3xweWv8qWntKy61qMsFVoESh3W8Ngm7OE7QcvvymzYgyn3AUtHvwzbIA+hG5e/DbqkVrGLS/eSKR5dpvI7GKSNxePw2i1VAdxYNzeIq+ogkVnLH26VhafyT699sm0UA9hfnXVzs22yuasdDXUUs9qNcpq4ggm/M0Bvr9zVME0u8bgQJIWiIIrD39TtdqqNgvggw19BD0D6piohcPfmOnAAAAAElFTkSuQmCC";
 
 const CSS: &str = r#"
@@ -59,6 +63,14 @@ input[type=text], input[type=email], select { width:100%; background:#08192c; co
 .toast { color:var(--gold); font-size:12.5px; min-height:1.2em; }
 .badge { display:inline-block; margin:4px 0 12px; padding:6px 12px; border:1px solid var(--gold); border-radius:999px; color:var(--gold); letter-spacing:.12em; font-size:12px; text-transform:uppercase; }
 .coming { margin:0; color:var(--muted); font-size:15px; line-height:1.5; }
+.elig { position:relative; overflow:hidden; }
+.elig-lock { display:none; }
+.elig.locked .elig-lock { display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; position:absolute; inset:0; z-index:2; padding:18px 20px; background:rgba(12,31,58,.72); }
+.elig.locked .elig-lock .coming { max-width:720px; }
+.elig.locked .elig-body { filter:blur(5px); opacity:.45; pointer-events:none; user-select:none; }
+input[type=file] { width:100%; color:var(--muted); font-family:inherit; font-size:14px; }
+button.btn:disabled { opacity:.55; cursor:default; }
+
 @media (max-width:760px) {
   header.site { flex-direction:column; align-items:flex-start; }
   .logo { width:120px; height:120px; }
@@ -88,8 +100,66 @@ fn val(id: &str) -> String {
         .unwrap_or_default()
 }
 
-fn encode(s: &str) -> String {
-    js_sys::encode_uri_component(s).as_string().unwrap_or_default()
+/// Files chosen in the step 3 upload input.
+fn chosen_files() -> Vec<web_sys::File> {
+    let Some(window) = web_sys::window() else { return Vec::new() };
+    let Some(doc) = window.document() else { return Vec::new() };
+    let Some(list) = doc
+        .get_element_by_id("p-files")
+        .and_then(|el| el.dyn_into::<web_sys::HtmlInputElement>().ok())
+        .and_then(|input| input.files())
+    else {
+        return Vec::new();
+    };
+    (0..list.length()).filter_map(|i| list.get(i)).collect()
+}
+
+/// Basic XRP Ledger classic address check: starts with r, 25 to 35 characters,
+/// Base58 alphabet (no 0, O, I, or l).
+fn looks_like_xrpl_address(s: &str) -> bool {
+    const B58: &str = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+    s.starts_with('r') && (25..=35).contains(&s.len()) && s.chars().all(|c| B58.contains(c))
+}
+
+struct Intake {
+    name: String,
+    email: String,
+    state: String,
+    wallet: String,
+    categories: String,
+    files: Vec<web_sys::File>,
+}
+
+/// Posts the intake as multipart/form-data. Content-Type is not set by hand,
+/// so the browser adds the multipart boundary itself.
+async fn submit_intake(intake: Intake) -> Result<(), String> {
+    let form = web_sys::FormData::new().map_err(|_| "Could not prepare the form.".to_string())?;
+    let append = |key: &str, value: &str| {
+        form.append_with_str(key, value)
+            .map_err(|_| format!("Could not add {key}."))
+    };
+    append("name", &intake.name)?;
+    append("email", &intake.email)?;
+    append("state", &intake.state)?;
+    append("wallet", &intake.wallet)?;
+    append("categories", &intake.categories)?;
+    for file in &intake.files {
+        form.append_with_blob_and_filename("files", file, &file.name())
+            .map_err(|_| format!("Could not attach {}.", file.name()))?;
+    }
+
+    let request = gloo_net::http::Request::post(INTAKE_WORKER)
+        .body(form)
+        .map_err(|_| "Could not prepare the request.".to_string())?;
+    let response = request
+        .send()
+        .await
+        .map_err(|_| "Could not reach the intake service. Please try again.".to_string())?;
+    if response.ok() {
+        Ok(())
+    } else {
+        Err(format!("The intake service refused the submission (HTTP {}).", response.status()))
+    }
 }
 
 #[component]
@@ -112,38 +182,90 @@ fn Portal() -> impl IntoView {
     let (entity, set_entity) = signal(false);
     let qualifies = move || income.get() || joint.get() || worth.get() || license.get() || entity.get();
 
+    let (status, set_status) = signal(String::new());
+    let (sending, set_sending) = signal(false);
+    let (sent, set_sent) = signal(false);
+
     let submit = move |_| {
-        let name = val("p-name");
-        let email = val("p-email");
-        let state = val("p-state");
-        let wallet = val("p-wallet");
-        let mut paths = Vec::new();
-        if income.get() { paths.push("Income over $200,000"); }
-        if joint.get() { paths.push("Joint income over $300,000"); }
-        if worth.get() { paths.push("Net worth over $1,000,000 excluding primary residence"); }
-        if license.get() { paths.push("Series 7, 65, or 82 in good standing"); }
-        if entity.get() { paths.push("Entity with $5,000,000 in assets, or all owners accredited"); }
-        let body = format!(
-            "Accredited investor intake. This is not a subscription.\n\nName: {name}\nEmail: {email}\nState: {state}\nXRP Ledger wallet to authorize: {wallet}\nCategories checked: {}\n\nI will attach the safe-harbor proof. I understand SST is on the XRP Ledger only, and can be issued only to an XRP Ledger wallet the Company authorizes. Do not send from Base or any other chain.",
-            paths.join("; ")
-        );
-        let url = format!("mailto:{INTAKE}?subject={}&body={}", encode("accredited investor"), encode(&body));
-        if let Some(window) = web_sys::window() {
-            let _ = window.location().set_href(&url);
+        // Hard stop while the section is locked, even if the cover is removed.
+        if !ELIGIBILITY_OPEN || sending.get_untracked() || sent.get_untracked() {
+            return;
         }
+        let name = val("p-name").trim().to_string();
+        let email = val("p-email").trim().to_string();
+        let state = val("p-state").trim().to_string();
+        let wallet = val("p-wallet").trim().to_string();
+
+        if name.is_empty() || email.is_empty() || state.is_empty() {
+            set_status.set("Go back to step 1 and fill in your legal name, email, and state of residence.".to_string());
+            return;
+        }
+        if !email.contains('@') || !email.contains('.') {
+            set_status.set("Go back to step 1 and enter a valid email address.".to_string());
+            return;
+        }
+        if !looks_like_xrpl_address(&wallet) {
+            set_status.set("Enter the XRP Ledger r-address you control.".to_string());
+            return;
+        }
+
+        let files = chosen_files();
+        if files.is_empty() {
+            set_status.set("Attach at least one proof document.".to_string());
+            return;
+        }
+        if files.len() > MAX_FILES {
+            set_status.set(format!("Attach no more than {MAX_FILES} files."));
+            return;
+        }
+        let total: f64 = files.iter().map(|f| f.size()).sum();
+        if total > MAX_TOTAL_BYTES {
+            set_status.set("The attached files are too large together. Keep them under 25 MB.".to_string());
+            return;
+        }
+
+        let mut paths = Vec::new();
+        if income.get_untracked() { paths.push("Income over $200,000"); }
+        if joint.get_untracked() { paths.push("Joint income over $300,000"); }
+        if worth.get_untracked() { paths.push("Net worth over $1,000,000 excluding primary residence"); }
+        if license.get_untracked() { paths.push("Series 7, 65, or 82 in good standing"); }
+        if entity.get_untracked() { paths.push("Entity with $5,000,000 in assets, or all owners accredited"); }
+
+        let intake = Intake { name, email, state, wallet, categories: paths.join("; "), files };
+        set_sending.set(true);
+        set_status.set("Sending...".to_string());
+        spawn_local(async move {
+            match submit_intake(intake).await {
+                Ok(()) => {
+                    set_sent.set(true);
+                    set_status.set("Received. Sending this does not verify you, authorize a wallet, or accept a subscription.".to_string());
+                }
+                Err(msg) => set_status.set(msg),
+            }
+            set_sending.set(false);
+        });
     };
 
     view! {
-        <section class="card">
-            <h2>"Eligibility"</h2>
-            <div class="badge">"PPM In Review - Not Available"</div>
-            <p class="coming">"The Private Placement Memorandum is under final review. It is not on this site, and it is not available for request or download. This section is only the eligibility check. The memorandum goes out later, and only to someone the Company has verified under Rule 501(a) for a Rule 506(c) offering."</p>
+        <section class="card elig" class:locked=!ELIGIBILITY_OPEN>
+            <div class="elig-lock" aria-hidden=ELIGIBILITY_OPEN.to_string()>
+                <h2>"Eligibility"</h2>
+                <div class="badge">"PPM In Review - Not Available"</div>
+                <p class="coming">"The Private Placement Memorandum is under final review. It is not on this site, and it is not available for request or download. This section is only the eligibility check. The memorandum goes out later, and only to someone the Company has verified under Rule 501(a) for a Rule 506(c) offering."</p>
+            </div>
+
+            <div class="elig-body" inert=(!ELIGIBILITY_OPEN).then_some("") aria-hidden=(!ELIGIBILITY_OPEN).to_string()>
+            <Show when=move || ELIGIBILITY_OPEN>
+                <h2>"Eligibility"</h2>
+                <div class="badge">"PPM In Review - Not Available"</div>
+                <p class="coming">"The Private Placement Memorandum is under final review. It is not on this site, and it is not available for request or download. This section is only the eligibility check. The memorandum goes out later, and only to someone the Company has verified under Rule 501(a) for a Rule 506(c) offering."</p>
+            </Show>
             <div class="steps">
                 <span class="step" class:on=move || step.get()==1>"1  Identify"</span>
                 <span class="step" class:on=move || step.get()==2>"2  Qualify"</span>
                 <span class="step" class:on=move || step.get()==3>"3  Submit Proof"</span>
             </div>
-            <p>"Step 3 opens an email to the Company with the subject accredited investor. Attach the proof there. Nothing is stored on this site. This does not verify you, and it does not buy SST."</p>
+            <p>"Step 3 sends your details and proof documents to the Company. This does not verify you, and it does not buy SST."</p>
 
             <Show when=move || step.get()==1>
                 <div class="form-grid">
@@ -171,16 +293,22 @@ fn Portal() -> impl IntoView {
             </Show>
 
             <Show when=move || step.get()==3>
-                <div class="result">"You may meet a Rule 501(a) category. That is not verification. Attach the matching proof to the email. The memorandum is still not available from this page."</div>
+                <div class="result">"You may meet a Rule 501(a) category. That is not verification. Attach the matching proof below. The memorandum is still not available from this page."</div>
                 <p>"Send IRS forms, statements dated within three months, license proof, entity evidence, or a third-party letter. Do not put a Social Security number in the form."</p>
                 <label for="p-wallet">"XRP Ledger wallet you control (r-address). Not an exchange. Not a DEX."</label>
                 <input id="p-wallet" type="text" placeholder="r... on the XRP Ledger" />
+                <label for="p-files">"Proof documents (PDF, JPG, or PNG)"</label>
+                <input id="p-files" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" />
                 <div class="row" style="margin-top:16px;">
                     <button class="btn" on:click=move |_| set_step.set(2)>"Back"</button>
-                    <button class="btn" on:click=submit>"Email accredited investor file"</button>
+                    <button class="btn" disabled=move || sending.get() || sent.get() on:click=submit>
+                        {move || if sent.get() { "Submitted" } else if sending.get() { "Sending..." } else { "Submit accredited investor file" }}
+                    </button>
                 </div>
-                <p class="note">"This opens an email to "{INTAKE}" with the subject accredited investor. Attach the documents before you send it. Sending the email does not authorize a wallet and does not accept a subscription."</p>
+                <p class="toast" role="status">{move || status.get()}</p>
+                <p class="note">"This sends your details and documents to the Company. Sending them does not authorize a wallet and does not accept a subscription."</p>
             </Show>
+            </div>
         </section>
     }
 }
