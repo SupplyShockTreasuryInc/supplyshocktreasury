@@ -106,6 +106,11 @@ const viewer = {
       return { src: sameOriginUrl(p.src, url), width, height };
     });
     manifest = { pages };
+    if (typeof data.watermark === "string" && data.watermark.trim()) {
+      viewer.watermark = data.watermark.trim();
+    } else {
+      viewer.watermark = WATERMARK_TEXT;
+    }
     // Load page 1 now so a missing image is reported as a load error, and
     // warm the cache for the next page.
     await loadImage(pages[0].src);
