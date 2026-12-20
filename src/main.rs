@@ -13,9 +13,10 @@ const MAX_TOTAL_BYTES: f64 = 25.0 * 1024.0 * 1024.0;
 // Documents page: watermarked, view-only PDF.js viewer with a data-driven catalog.
 // ---------------------------------------------------------------------------
 
-/// Lock for the whole Documents page. Tied to the eligibility lock, so the
-/// Documents page cannot open while eligibility is still locked.
-const DOCUMENTS_OPEN: bool = ELIGIBILITY_OPEN;
+/// Opens the Documents page and its view-only viewer. Independent of the
+/// eligibility lock: Jonny asked for the watermarked PPM preview on the
+/// Documents page while the Home eligibility form stays locked.
+const DOCUMENTS_OPEN: bool = true;
 
 /// PDF.js helper, served from public/ppm-viewer.js. Injected only when unlocked.
 const VIEWER_HELPER_JS: &str = "/ppm-viewer.js";
@@ -504,11 +505,13 @@ fn DocumentsPage() -> impl IntoView {
             <div class="elig-lock" aria-hidden=DOCUMENTS_OPEN.to_string()>
                 <h2>"Documents"</h2>
                 <div class="badge">"PPM In Review – Coming Shortly"</div>
+                <p class="doc-preview" role="note"><span class="preview-pill">PREVIEW</span><span>"Preview only. Document subject to change before sale date — date to be determined."</span></p>
                 <p class="doc-change-notice" role="note">"Document subject to change before sale date — date to be determined."</p>
                 <p class="coming">"The Private Placement Memorandum and other offering documents are under final review. They are not on this site yet and are not available for request or download. When released, they will be view only and shared only with investors the Company has verified under Rule 501(a) for a Rule 506(c) offering."</p>
             </div>
             <div class="elig-body" inert=(!DOCUMENTS_OPEN).then_some("") aria-hidden=(!DOCUMENTS_OPEN).to_string()>
                 <h2>"Documents"</h2>
+                <p class="doc-preview" role="note"><span class="preview-pill">PREVIEW</span><span>"Preview only. Document subject to change before sale date — date to be determined."</span></p>
                 <p class="doc-change-notice" role="note">"Document subject to change before sale date — date to be determined."</p>
                 <p class="note">{WATERMARK_TEXT}</p>
                 {if DOCUMENTS_OPEN {
@@ -608,6 +611,9 @@ textarea { width:100%; background:#08192c; color:var(--text); border:1px solid v
 /* Documents page and view-only viewer */
 .doc-change-notice { margin:6px 0 12px; padding:10px 14px; border:1px solid #f5d400; border-radius:6px; background:rgba(230,194,0,.12); color:#f5d400; font-weight:700; font-size:15px; letter-spacing:.02em; text-align:center; }
 .elig.locked .elig-lock .doc-change-notice { max-width:720px; }
+.doc-preview { display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap; margin:6px 0 8px; padding:8px 14px; border:1px dashed var(--gold); border-radius:6px; color:var(--gold); font-size:15px; font-weight:700; letter-spacing:.02em; text-align:center; }
+.preview-pill { display:inline-block; padding:3px 12px; border-radius:999px; background:var(--gold); color:#071426; font-size:12px; font-weight:700; letter-spacing:.16em; text-transform:uppercase; }
+.elig.locked .elig-lock .doc-preview { max-width:720px; }
 .doc-catalog { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:12px; margin:12px 0; }
 .doc-item { appearance:none; display:flex; flex-direction:column; gap:4px; text-align:left; border:1px solid var(--line); border-radius:6px; background:#08192c; color:var(--text); font-family:inherit; padding:12px 14px; cursor:pointer; }
 button.doc-item:hover, .doc-item.on { border-color:var(--gold); }
