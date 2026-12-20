@@ -58,7 +58,7 @@ const DOCUMENTS: &[DocumentItem] = &[
         id: "officer-biography",
         title: "Officer Biography",
         description: "Signed officer biography of Jonathan B. Roberts. View only.",
-        pdf_path: Some("/documents/officer-biography.pdf"),
+        pdf_path: Some("/documents/officer-biography/manifest.json"),
     },
     DocumentItem {
         id: "opening-balance-sheet",
