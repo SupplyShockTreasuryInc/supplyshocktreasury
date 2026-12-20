@@ -1089,9 +1089,10 @@ fn App() -> impl IntoView {
             <p class="note">"Targets if the full $5,000,000 is raised. Same dollars as the Private Placement Memorandum. Targets, not a budget lock. The Board may reallocate among these disclosed categories only."</p>
             <div class="grid">
                 <article class="card tile"><h3>"Debt-Free Real Estate"</h3><div class="pct">"42.45%"</div><p>"$2,122,500. Florence, Alabama headquarters, income-producing residential and commercial property, and the DeFuniak Springs hub. Debt-free title."</p></article>
-                <article class="card tile"><h3>"Loan Pool"</h3><div class="pct">"20.00%"</div><p>"$1,000,000. Self-funded over-collateralized loans, capped at 10% APR, digital-asset collateral, 50% LTV or less, 72-hour cure."</p></article>
+                <article class="card tile"><h3>"Commercial Loan Pool"</h3><div class="pct">"17.00%"</div><p>"$850,000. Self-funded commercial, business-purpose loans secured by digital assets, target initial loan-to-value 50% or less, 72-hour margin-call cure."</p></article>
                 <article class="card tile"><h3>"Digital Asset Reserve"</h3><div class="pct">"18.25%"</div><p>"$912,500. Digital asset and crypto holdings reserve, held in offline cold storage."</p></article>
-                <article class="card tile"><h3>"Rust Lending Portal"</h3><div class="pct">"8.00%"</div><p>"$400,000. Build and security audit of the Rust lending portal, multi-oracle risk engine, and audit."</p></article>
+                <article class="card tile"><h3>"Lending-Portal Build and Audit"</h3><div class="pct">"8.00%"</div><p>"$400,000. Build and security audit of the Rust lending portal."</p></article>
+                <article class="card tile"><h3>"Working Capital"</h3><div class="pct">"3.00%"</div><p>"$150,000. Counsel, CPA, and staff: outside counsel on retainer, a certified public accountant, and payroll and payroll taxes for employees."</p></article>
                 <article class="card tile"><h3>"Validator and Node Stakes"</h3><div class="pct">"8.00%"</div><p>"$400,000. Allocated to buying and running the nodes: Cosmos ATOM, XDC, and Flare FLR."</p></article>
                 <article class="card tile"><h3>"Hardware, Counsel, and Filings"</h3><div class="pct">"2.00%"</div><p>"$100,000. Enterprise hardware, securities counsel, Form D, Blue Sky, and closings."</p></article>
             </div>
