@@ -589,13 +589,13 @@ fn DocumentsPage() -> impl IntoView {
                 <h2>"Documents"</h2>
                 <div class="badge">"PPM In Review – Coming Shortly"</div>
                 <p class="doc-preview" role="note"><span class="preview-pill">PREVIEW</span><span>"Preview only — not for execution or distribution."</span></p>
-                <p class="doc-change-notice" role="note">"Sale date to be determined."</p>
+                <p class="doc-change-notice" role="note">"Sale date has not been determined. The site will be updated at least 24 hours before the sale date. Submit the form if you want an email when the date is set."</p>
                 <p class="coming">"The Private Placement Memorandum and other offering documents are under final review. They are not on this site yet and are not available for request or download. When released, they will be view only and shared only with investors the Company has verified under Rule 501(a) for a Rule 506(c) offering."</p>
             </div>
             <div class="elig-body" inert=(!DOCUMENTS_OPEN).then_some("") aria-hidden=(!DOCUMENTS_OPEN).to_string()>
                 <h2>"Documents"</h2>
                 <p class="doc-preview" role="note"><span class="preview-pill">PREVIEW</span><span>"Preview only — not for execution or distribution."</span></p>
-                <p class="doc-change-notice" role="note">"Sale date to be determined."</p>
+                <p class="doc-change-notice" role="note">"Sale date has not been determined. The site will be updated at least 24 hours before the sale date. Submit the form if you want an email when the date is set."</p>
                 <p class="note">{WATERMARK_TEXT}</p>
                 {if DOCUMENTS_OPEN {
                     view! { <DocumentViewer /> }.into_any()
@@ -941,12 +941,14 @@ fn Portal() -> impl IntoView {
             <div class="elig-lock" aria-hidden=ELIGIBILITY_OPEN.to_string()>
                 <h2>"Eligibility"</h2>
                 <div class="badge">"Sale date to be determined."</div>
+                <p class="doc-change-notice" role="note">"Sale date has not been determined. The site will be updated at least 24 hours before the sale date. Submit the form if you want an email when the date is set."</p>
             </div>
 
             <div class="elig-body" inert=(!ELIGIBILITY_OPEN).then_some("") aria-hidden=(!ELIGIBILITY_OPEN).to_string()>
             <Show when=move || ELIGIBILITY_OPEN>
                 <h2>"Eligibility"</h2>
                 <div class="badge">"Sale date to be determined."</div>
+                <p class="doc-change-notice" role="note">"Sale date has not been determined. The site will be updated at least 24 hours before the sale date. Submit the form if you want an email when the date is set."</p>
             </Show>
             <div class="steps">
                 <span class="step" class:on=move || step.get()==1>"1  Identify"</span>
