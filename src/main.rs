@@ -6,7 +6,7 @@ use wasm_bindgen_futures::spawn_local;
 const ISSUER: &str = "rGwxNtKCdveb5h57cS6d8ZodYGsDSu9dMA";
 const RLUSD: &str = "rGbpCC4eukTzXzPY2ivXWiKKv4rjKwGyEj";
 const INTAKE_WORKER: &str = "https://sst-intake.supplyshocktreas.workers.dev/";
-const ELIGIBILITY_OPEN: bool = false;
+const ELIGIBILITY_OPEN: bool = true;
 const MAX_FILES: usize = 10;
 const MAX_TOTAL_BYTES: f64 = 25.0 * 1024.0 * 1024.0;
 // ---------------------------------------------------------------------------
@@ -940,22 +940,22 @@ fn Portal() -> impl IntoView {
         <section class="card elig" class:locked=!ELIGIBILITY_OPEN>
             <div class="elig-lock" aria-hidden=ELIGIBILITY_OPEN.to_string()>
                 <h2>"Eligibility"</h2>
-                <div class="badge">"PPM In Review - Not Available"</div>
-                <p class="coming">"The Private Placement Memorandum is under final review. It is not on this site, and it is not available for request or download. This section is only the eligibility check. The memorandum goes out later, and only to someone the Company has verified under Rule 501(a) for a Rule 506(c) offering."</p>
+                <div class="badge">"Queue Open · Sale Date To Be Determined"</div>
+                <p class="coming">"The eligibility line is open. You can check whether you may meet a Rule 501(a) category and send your proof to the Company. This does not open a sale. No SST is being issued. The sale date is to be determined. The memorandum goes out later, and only to someone the Company has verified under Rule 501(a) for a Rule 506(c) offering."</p>
             </div>
 
             <div class="elig-body" inert=(!ELIGIBILITY_OPEN).then_some("") aria-hidden=(!ELIGIBILITY_OPEN).to_string()>
             <Show when=move || ELIGIBILITY_OPEN>
                 <h2>"Eligibility"</h2>
-                <div class="badge">"PPM In Review - Not Available"</div>
-                <p class="coming">"The Private Placement Memorandum is under final review. It is not on this site, and it is not available for request or download. This section is only the eligibility check. The memorandum goes out later, and only to someone the Company has verified under Rule 501(a) for a Rule 506(c) offering."</p>
+                <div class="badge">"Queue Open · Sale Date To Be Determined"</div>
+                <p class="coming">"The eligibility line is open. You can check whether you may meet a Rule 501(a) category and send your proof to the Company. This does not open a sale. No SST is being issued. The sale date is to be determined. The memorandum goes out later, and only to someone the Company has verified under Rule 501(a) for a Rule 506(c) offering."</p>
             </Show>
             <div class="steps">
                 <span class="step" class:on=move || step.get()==1>"1  Identify"</span>
                 <span class="step" class:on=move || step.get()==2>"2  Qualify"</span>
                 <span class="step" class:on=move || step.get()==3>"3  Submit Proof"</span>
             </div>
-            <p>"Step 3 sends your details and proof documents to the Company. This does not verify you, and it does not buy SST."</p>
+            <p>"Step 3 sends your details and proof documents to the Company so you can line up before the sale date. This does not verify you, it does not buy SST, and it does not issue a token."</p>
 
             <Show when=move || step.get()==1>
                 <div class="form-grid">
@@ -983,7 +983,7 @@ fn Portal() -> impl IntoView {
             </Show>
 
             <Show when=move || step.get()==3>
-                <div class="result">"You may meet a Rule 501(a) category. That is not verification. Attach the matching proof below. The memorandum is still not available from this page."</div>
+                <div class="result">"You may meet a Rule 501(a) category. That is not verification. Attach the matching proof below to join the queue. This does not buy SST and does not issue a token."</div>
                 <p>"Send IRS forms, statements dated within three months, license proof, entity evidence, or a third-party letter. Do not put a Social Security number in the form."</p>
                 <label for="p-wallet">"XRP Ledger wallet you control (r-address). Not an exchange. Not a DEX."</label>
                 <input id="p-wallet" type="text" placeholder="r... on the XRP Ledger" />
