@@ -1,24 +1,3 @@
 {
-  "pages": [
-    {
-      "src": "/documents/ppm/page-1.jpg",
-      "width": 612,
-      "height": 792
-    },
-    {
-      "src": "/documents/ppm/page-2.jpg",
-      "width": 612,
-      "height": 792
-    },
-    {
-      "src": "/documents/ppm/page-3.jpg",
-      "width": 612,
-      "height": 792
-    },
-    {
-      "src": "/documents/ppm/page-4.jpg",
-      "width": 612,
-      "height": 792
-    }
-  ]
+  "pages": []
 }
