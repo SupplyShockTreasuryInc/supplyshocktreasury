@@ -5,10 +5,7 @@ use wasm_bindgen_futures::spawn_local;
 
 const ISSUER: &str = "rGwxNtKCdveb5h57cS6d8ZodYGsDSu9dMA";
 const RLUSD: &str = "rGbpCC4eukTzXzPY2ivXWiKKv4rjKwGyEj";
-const INTAKE_WORKER: &str = "https://sst-intake.supplyshocktreas.workers.dev/";
 const ELIGIBILITY_OPEN: bool = true;
-const MAX_FILES: usize = 10;
-const MAX_TOTAL_BYTES: f64 = 25.0 * 1024.0 * 1024.0;
 // ---------------------------------------------------------------------------
 // Documents page: watermarked, view-only PDF.js viewer with a data-driven catalog.
 // ---------------------------------------------------------------------------
@@ -172,7 +169,6 @@ fn page_from_hash() -> &'static str {
     match hash.trim_start_matches('#').to_ascii_lowercase().as_str() {
         "documents" => "documents",
         "contact" => "contact",
-        "portal" => "portal",
         _ => "home",
     }
 }
@@ -186,7 +182,6 @@ fn push_page_hash(target: &str) {
     let hash = match target {
         "documents" => "#documents",
         "contact" => "#contact",
-        "portal" => "#portal",
         _ => "#home",
     };
     let current = window.location().hash().unwrap_or_default();
@@ -214,7 +209,6 @@ fn SiteNav(page: ReadSignal<&'static str>, set_page: WriteSignal<&'static str>) 
     let label = move || match page.get() {
         "documents" => "Documents",
         "contact" => "Contact",
-        "portal" => "Portal",
         _ => "Home",
     };
 
@@ -238,7 +232,6 @@ fn SiteNav(page: ReadSignal<&'static str>, set_page: WriteSignal<&'static str>) 
                 <button class="menulink" class:on=move || page.get() == "home" aria-current=move || (page.get() == "home").then_some("page") on:click=move |_| go("home")>"Home"</button>
                 <button class="menulink" class:on=move || page.get() == "documents" aria-current=move || (page.get() == "documents").then_some("page") on:click=move |_| go("documents")>"Documents"</button>
                 <button class="menulink" class:on=move || page.get() == "contact" aria-current=move || (page.get() == "contact").then_some("page") on:click=move |_| go("contact")>"Contact"</button>
-                <button class="menulink" class:on=move || page.get() == "portal" aria-current=move || (page.get() == "portal").then_some("page") on:click=move |_| go("portal")>"Portal"</button>
             </div>
         </nav>
     }
@@ -716,6 +709,54 @@ button.doc-item:hover, .doc-item.on { border-color:var(--gold); }
 .ppm-print-notice { display:none; }
 .toast.viewer-error { color:#f5d400; border:1px solid #f5d400; border-radius:6px; padding:10px 12px; margin-top:10px; font-weight:700; }
 
+
+/* Eligibility intake (account, uploads, file list) */
+.intake .steps { list-style:none; padding:0; flex-wrap:wrap; }
+.intake .step { display:inline-block; }
+.intake button.btn.on { background:rgba(197,160,89,.22); }
+.intake input[type=password] { width:100%; background:#08192c; color:var(--text); border:1px solid var(--line); border-radius:4px; padding:8px 10px; font-family:inherit; font-size:14px; }
+.intake input[aria-invalid=true] { border-color:#f5d400; }
+.intake .field-error { margin:4px 0 0; color:#f5d400; font-size:13px; line-height:1.3; }
+.intake .field-error:empty { display:none; }
+.intake .auth-stack { grid-template-columns:1fr; }
+.intake .auth-form .details-grid > .field:last-child { grid-column:1 / -1; }
+.intake .cats { border:0; margin:8px 0 0; padding:0; min-width:0; }
+.intake .cats legend { padding:0; margin:12px 0 4px; color:var(--gold); font-size:13px; letter-spacing:.04em; }
+.intake .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+.intake button.linkbtn { appearance:none; border:0; background:transparent; padding:0; color:var(--gold); font-family:inherit; font-size:inherit; cursor:pointer; text-decoration:underline; }
+.intake .signin-link { margin-top:10px; }
+.intake .account-head { justify-content:space-between; margin-top:4px; }
+.intake .account-who { margin:0; color:var(--muted); font-size:14.5px; word-break:break-all; }
+.intake .account-who b { color:var(--text); }
+.intake .account-sub { margin:18px 0 4px; color:var(--gold); letter-spacing:.04em; font-size:16px; }
+.intake h4.account-sub { font-size:15px; }
+.intake .upload-results, .intake .file-list { list-style:none; padding:0; margin:8px 0; }
+.intake .upload-results li { font-size:13.5px; margin:4px 0; overflow-wrap:anywhere; }
+.intake .upload-ok { color:var(--text); }
+.intake .upload-bad { color:#f5d400; }
+.intake .file-row { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 10px; margin:6px 0; background:#08192c; border:1px solid var(--line); border-radius:4px; }
+.intake .file-info { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.intake .fname { overflow-wrap:anywhere; }
+.intake .file-meta { color:var(--muted); font-size:12.5px; }
+.intake .empty-state { padding:10px 12px; border:1px dashed var(--line); border-radius:4px; }
+.intake :focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
+/* Sign-in providers (Google and Apple branding on the dark card) */
+.intake .provider-block { margin-top:14px; }
+.intake .or-divider { display:flex; align-items:center; gap:12px; color:var(--muted); font-size:13.5px; margin:4px 0 12px; }
+.intake .or-divider::before, .intake .or-divider::after { content:""; flex:1 1 auto; border-top:1px solid var(--line); }
+.intake .provider-buttons { display:flex; flex-direction:column; gap:10px; max-width:360px; }
+.intake .provider-btn { appearance:none; display:flex; align-items:center; justify-content:center; gap:10px; width:100%; height:42px; border-radius:4px; font-family:inherit; font-size:15px; font-weight:500; cursor:pointer; padding:0 12px; }
+.intake .provider-btn:disabled { opacity:.6; cursor:default; }
+.intake .google-btn { background:#131314; border:1px solid #8E918F; color:#E3E3E3; }
+.intake .google-btn .g-logo { display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; background:#fff; border-radius:50%; }
+.intake .apple-btn { background:#fff; border:1px solid #fff; color:#000; }
+.intake .provider-btn svg { display:block; }
+.intake .unsubmitted-notice { border-color:#f5d400; }
+.intake select { width:100%; }
+@media (max-width:760px) {
+  .intake .file-row { align-items:flex-start; }
+}
+
 @media print {
   .documents-page, .ppm-stage, .ppm-toolbar, .doc-catalog { display:none !important; }
   .ppm-print-notice { display:block !important; color:#000; font-size:16px; font-weight:700; }
@@ -751,88 +792,6 @@ async fn copy_to_clipboard(text: &str) -> bool {
         .is_ok()
 }
 
-fn val(id: &str) -> String {
-    let Some(window) = web_sys::window() else {
-        return String::new();
-    };
-    let Some(doc) = window.document() else {
-        return String::new();
-    };
-    doc.get_element_by_id(id)
-        .and_then(|el| el.dyn_into::<web_sys::HtmlInputElement>().ok())
-        .map(|el| el.value())
-        .unwrap_or_default()
-}
-
-/// Files chosen in the step 3 upload input.
-fn chosen_files() -> Vec<web_sys::File> {
-    let Some(window) = web_sys::window() else {
-        return Vec::new();
-    };
-    let Some(doc) = window.document() else {
-        return Vec::new();
-    };
-    let Some(list) = doc
-        .get_element_by_id("p-files")
-        .and_then(|el| el.dyn_into::<web_sys::HtmlInputElement>().ok())
-        .and_then(|input| input.files())
-    else {
-        return Vec::new();
-    };
-    (0..list.length()).filter_map(|i| list.get(i)).collect()
-}
-
-/// Basic XRP Ledger classic address check: starts with r, 25 to 35 characters,
-/// Base58 alphabet (no 0, O, I, or l).
-fn looks_like_xrpl_address(s: &str) -> bool {
-    const B58: &str = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-    s.starts_with('r') && (25..=35).contains(&s.len()) && s.chars().all(|c| B58.contains(c))
-}
-
-struct Intake {
-    name: String,
-    email: String,
-    state: String,
-    wallet: String,
-    categories: String,
-    files: Vec<web_sys::File>,
-}
-
-/// Posts the intake as multipart/form-data. Content-Type is not set by hand,
-/// so the browser adds the multipart boundary itself.
-async fn submit_intake(intake: Intake) -> Result<(), String> {
-    let form = web_sys::FormData::new().map_err(|_| "Could not prepare the form.".to_string())?;
-    let append = |key: &str, value: &str| {
-        form.append_with_str(key, value)
-            .map_err(|_| format!("Could not add {key}."))
-    };
-    append("name", &intake.name)?;
-    append("email", &intake.email)?;
-    append("state", &intake.state)?;
-    append("wallet", &intake.wallet)?;
-    append("categories", &intake.categories)?;
-    for file in &intake.files {
-        form.append_with_blob_and_filename("files", file, &file.name())
-            .map_err(|_| format!("Could not attach {}.", file.name()))?;
-    }
-
-    let request = gloo_net::http::Request::post(INTAKE_WORKER)
-        .body(form)
-        .map_err(|_| "Could not prepare the request.".to_string())?;
-    let response = request
-        .send()
-        .await
-        .map_err(|_| "Could not reach the intake service. Please try again.".to_string())?;
-    if response.ok() {
-        Ok(())
-    } else {
-        Err(format!(
-            "The intake service refused the submission (HTTP {}).",
-            response.status()
-        ))
-    }
-}
-
 #[component]
 fn CopyButton(value: String, label: &'static str) -> impl IntoView {
     let (status, set_status) = signal(String::new());
@@ -843,105 +802,1613 @@ fn CopyButton(value: String, label: &'static str) -> impl IntoView {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Intake API: every endpoint, field name, storage key, and limit lives here, so
+// the contract with the sst-intake worker can be changed in one place.
+//
+//   POST /register       JSON {email, password_key, title, first_name, middle_name, last_name, suffix,
+//                              street, apt, city, state, zip, phone, categories} -> 201 {ok, token, profile}
+//   POST /login          JSON {email, password_key}        -> 200 {ok, token, profile}
+//   password_key = hex(PBKDF2-SHA256(password, "sst-intake-pw-v1:" + email.trim().toLowerCase(), 600000)).
+//   The browser derives it; the raw password is never sent.
+//   POST /logout         Bearer                            -> 200 {ok}
+//   GET  /files          Bearer                            -> 200 {ok, files:[...], profile, status, has_unsubmitted_changes, ...}
+//   POST /upload         Bearer, raw file as body, X-File-Name: encodeURIComponent(name) -> 201 {ok, file}
+//   GET  /files/{id}     Bearer                            -> 200 file bytes (owner only)
+//   POST /profile        Bearer, JSON profile fields + wallet + categories -> 200 {ok, profile, ...}
+//   POST /submit         Bearer, JSON profile fields + wallet + categories -> 200 {ok, status, ...}
+//   GET  /auth/providers                                   -> 200 {ok, google, apple}
+//   POST /auth/start     JSON {provider, bind_hash, draft} -> 200 {ok, url}
+//   POST /auth/exchange  JSON {code, bind}                 -> 200 {ok, token, profile, draft, account}
+//   errors               JSON {ok:false, error:<code>, message:<text>, fields?:{field: message}}
+//   back from Google/Apple: site URL + "#sst_auth=<one-time code>" or "#sst_auth_error=<reason>"
+// ---------------------------------------------------------------------------
+
+/// Production API. The deploy workflow builds with plain "trunk build --release".
+#[cfg_attr(feature = "local-intake", allow(dead_code))]
+const INTAKE_API: &str = "https://sst-intake.supplyshocktreas.workers.dev";
+
+/// Local test API (the sst-intake worker under "wrangler dev"). Used only when the
+/// crate is built with "--features local-intake", which the deploy workflow never does.
+#[cfg(feature = "local-intake")]
+const LOCAL_INTAKE_API: &str = "http://127.0.0.1:8787";
+
+fn api_base() -> &'static str {
+    #[cfg(feature = "local-intake")]
+    {
+        LOCAL_INTAKE_API
+    }
+    #[cfg(not(feature = "local-intake"))]
+    {
+        INTAKE_API
+    }
+}
+
+const EP_REGISTER: &str = "/register";
+const EP_LOGIN: &str = "/login";
+const EP_LOGOUT: &str = "/logout";
+const EP_FILES: &str = "/files";
+const EP_UPLOAD: &str = "/upload";
+const EP_PROFILE: &str = "/profile";
+const EP_SUBMIT: &str = "/submit";
+const EP_PROVIDERS: &str = "/auth/providers";
+const EP_AUTH_START: &str = "/auth/start";
+const EP_AUTH_EXCHANGE: &str = "/auth/exchange";
+/// Download path for one file: EP_FILES + "/" + id.
+fn ep_file(id: &str) -> String {
+    format!("{EP_FILES}/{}", String::from(js_sys::encode_uri_component(id)))
+}
+
+/// Browser storage for the session token (never the password, never in a URL).
+const TOKEN_KEY: &str = "sst_intake_session";
+/// Tab storage for the secret that binds a Google/Apple sign-in to this browser.
+const BIND_KEY: &str = "sst_intake_oauth_bind";
+const RETURN_CODE_KEY: &str = "sst_auth";
+const RETURN_ERROR_KEY: &str = "sst_auth_error";
+
+const MAX_UPLOAD_BYTES: f64 = 10.0 * 1024.0 * 1024.0;
+const MIN_PASSWORD_LEN: usize = 8;
+
+const UNREACHABLE: &str = "Could not reach the intake service. Nothing was sent. Please try again later.";
+const BAD_REPLY: &str = "The intake service sent an unexpected reply, so this was not confirmed. Please try again later.";
+const EXPIRED: &str = "Your session has expired. Please sign in again.";
+
+const TITLES: [&str; 5] = ["Mr.", "Mrs.", "Ms.", "Mx.", "Dr."];
+const SUFFIXES: [&str; 5] = ["Jr.", "Sr.", "II", "III", "IV"];
+
+/// Accredited investor categories, in display order. "value" is what is sent to the worker.
+const CATEGORIES: [(&str, &str, &str); 5] = [
+    (
+        "income",
+        "Income over $200,000",
+        "Individual income over $200,000 in each of the two most recent years, and I expect the same this year.",
+    ),
+    (
+        "joint",
+        "Joint income over $300,000",
+        "Joint income with my spouse over $300,000 in each of the two most recent years, and we expect the same this year.",
+    ),
+    (
+        "worth",
+        "Net worth over $1,000,000 excluding primary residence",
+        "Net worth over $1,000,000, alone or with my spouse, not counting my primary residence.",
+    ),
+    (
+        "license",
+        "Series 7, 65, or 82 in good standing",
+        "I hold a Series 7, Series 65, or Series 82 license in good standing.",
+    ),
+    (
+        "entity",
+        "Entity with $5,000,000 in assets, or all owners accredited",
+        "I am signing for an entity with at least $5,000,000 in assets that was not formed to buy these tokens, or every equity owner is accredited.",
+    ),
+];
+
+/// Basic info collected at step 3 (and editable in the account view).
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Details {
+    title: String,
+    first_name: String,
+    middle_name: String,
+    last_name: String,
+    suffix: String,
+    street: String,
+    apt: String,
+    city: String,
+    state: String,
+    zip: String,
+    phone: String,
+}
+
+impl Details {
+    fn get(&self, key: &str) -> String {
+        match key {
+            "title" => self.title.clone(),
+            "first_name" => self.first_name.clone(),
+            "middle_name" => self.middle_name.clone(),
+            "last_name" => self.last_name.clone(),
+            "suffix" => self.suffix.clone(),
+            "street" => self.street.clone(),
+            "apt" => self.apt.clone(),
+            "city" => self.city.clone(),
+            "state" => self.state.clone(),
+            "zip" => self.zip.clone(),
+            "phone" => self.phone.clone(),
+            _ => String::new(),
+        }
+    }
+    fn set(&mut self, key: &str, value: String) {
+        let slot = match key {
+            "title" => &mut self.title,
+            "first_name" => &mut self.first_name,
+            "middle_name" => &mut self.middle_name,
+            "last_name" => &mut self.last_name,
+            "suffix" => &mut self.suffix,
+            "street" => &mut self.street,
+            "apt" => &mut self.apt,
+            "city" => &mut self.city,
+            "state" => &mut self.state,
+            "zip" => &mut self.zip,
+            "phone" => &mut self.phone,
+            _ => return,
+        };
+        *slot = value;
+    }
+    fn to_json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "title": self.title.trim(),
+            "first_name": self.first_name.trim(),
+            "middle_name": self.middle_name.trim(),
+            "last_name": self.last_name.trim(),
+            "suffix": self.suffix.trim(),
+            "street": self.street.trim(),
+            "apt": self.apt.trim(),
+            "city": self.city.trim(),
+            "state": self.state.trim(),
+            "zip": self.zip.trim(),
+            "phone": self.phone.trim(),
+        })
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Profile {
+    email: String,
+    name: String,
+    details: Details,
+    wallet: String,
+    categories: String,
+    status: String,
+    submitted_at: String,
+    last_submitted_at: String,
+    submission_count: u64,
+    profile_complete: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct StoredFile {
+    id: String,
+    name: String,
+    size: Option<f64>,
+    uploaded_at: String,
+    submitted: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+struct AccountData {
+    files: Vec<StoredFile>,
+    profile: Profile,
+    has_unsubmitted_changes: bool,
+    unsubmitted_files: u64,
+    details_changed: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Session {
+    token: String,
+    profile: Profile,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct ApiError {
+    status: u16,
+    code: String,
+    message: String,
+    fields: Vec<(String, String)>,
+}
+
+impl ApiError {
+    fn local(message: &str) -> Self {
+        ApiError { status: 0, code: String::new(), message: message.to_string(), fields: Vec::new() }
+    }
+    fn unreachable() -> Self {
+        ApiError { status: 0, code: "unreachable".into(), message: UNREACHABLE.to_string(), fields: Vec::new() }
+    }
+    fn is_auth(&self) -> bool {
+        self.status == 401
+    }
+}
+
+fn jstr(v: &serde_json::Value, key: &str) -> String {
+    v.get(key).and_then(|x| x.as_str()).unwrap_or("").to_string()
+}
+fn jbool(v: &serde_json::Value, key: &str) -> bool {
+    v.get(key).and_then(|x| x.as_bool()).unwrap_or(false)
+}
+
+fn parse_profile(v: &serde_json::Value) -> Profile {
+    let p = v.get("profile").unwrap_or(v);
+    let mut status = jstr(p, "status");
+    if status.is_empty() {
+        status = jstr(v, "status");
+    }
+    let mut details = Details::default();
+    for k in ["title", "first_name", "middle_name", "last_name", "suffix", "street", "apt", "city", "state", "zip", "phone"] {
+        details.set(k, jstr(p, k));
+    }
+    Profile {
+        email: jstr(p, "email"),
+        name: jstr(p, "name"),
+        details,
+        wallet: jstr(p, "wallet"),
+        categories: jstr(p, "categories"),
+        status,
+        submitted_at: jstr(p, "submitted_at"),
+        last_submitted_at: jstr(p, "last_submitted_at"),
+        submission_count: p.get("submission_count").and_then(|x| x.as_u64()).unwrap_or(0),
+        // Older replies without the flag are treated as complete.
+        profile_complete: p.get("profile_complete").and_then(|x| x.as_bool()).unwrap_or(true),
+    }
+}
+
+fn parse_account(v: &serde_json::Value) -> AccountData {
+    let list = if v.is_array() { Some(v) } else { v.get("files") };
+    let files = list
+        .and_then(|l| l.as_array())
+        .map(|arr| arr.iter().filter_map(parse_file).collect())
+        .unwrap_or_default();
+    AccountData {
+        files,
+        profile: parse_profile(v),
+        has_unsubmitted_changes: jbool(v, "has_unsubmitted_changes"),
+        unsubmitted_files: v.get("unsubmitted_files").and_then(|x| x.as_u64()).unwrap_or(0),
+        details_changed: jbool(v, "details_changed"),
+    }
+}
+
+fn parse_file(v: &serde_json::Value) -> Option<StoredFile> {
+    if let Some(name) = v.as_str() {
+        return Some(StoredFile { id: String::new(), name: name.to_string(), size: None, uploaded_at: String::new(), submitted: true });
+    }
+    let name = ["name", "filename", "file_name"]
+        .iter()
+        .map(|k| jstr(v, k))
+        .find(|s| !s.is_empty())?;
+    let id = ["id", "file_id", "key"].iter().map(|k| jstr(v, k)).find(|s| !s.is_empty()).unwrap_or_default();
+    let size = v.get("size").and_then(|s| s.as_f64());
+    let uploaded_at = ["uploaded_at", "created_at", "date"]
+        .iter()
+        .map(|k| jstr(v, k))
+        .find(|s| !s.is_empty())
+        .unwrap_or_default();
+    let submitted = v.get("submitted").and_then(|x| x.as_bool()).unwrap_or(true);
+    Some(StoredFile { id, name, size, uploaded_at, submitted })
+}
+
+/// Reads a reply. Success requires a 2xx status AND a JSON body that is not marked ok:false.
+/// A 200 HTML page (for example a fallback page) is never treated as success.
+async fn read_json_reply(response: gloo_net::http::Response) -> Result<serde_json::Value, ApiError> {
+    let status = response.status();
+    let ctype = response.headers().get("content-type").unwrap_or_default().to_ascii_lowercase();
+    let text = response.text().await.map_err(|_| ApiError::local(BAD_REPLY))?;
+    let parsed: Option<serde_json::Value> = if ctype.contains("json") || text.trim_start().starts_with(['{', '[']) {
+        serde_json::from_str(&text).ok()
+    } else {
+        None
+    };
+    if (200..300).contains(&status) {
+        match parsed {
+            Some(v) if v.get("ok").and_then(|o| o.as_bool()) != Some(false) && (v.is_object() || v.is_array()) => Ok(v),
+            _ => Err(ApiError { status, code: "bad_reply".into(), message: BAD_REPLY.to_string(), fields: Vec::new() }),
+        }
+    } else {
+        let (code, message, fields) = parsed
+            .as_ref()
+            .map(|v| {
+                let fields = v
+                    .get("fields")
+                    .and_then(|f| f.as_object())
+                    .map(|o| o.iter().filter_map(|(k, m)| m.as_str().map(|m| (k.clone(), m.to_string()))).collect())
+                    .unwrap_or_default();
+                (jstr(v, "error"), jstr(v, "message"), fields)
+            })
+            .unwrap_or_default();
+        Err(ApiError { status, code, message, fields })
+    }
+}
+
+fn auth_header(token: &str) -> String {
+    format!("Bearer {token}")
+}
+
+async fn post_json(url: String, token: Option<&str>, body: String) -> Result<serde_json::Value, ApiError> {
+    let mut req = gloo_net::http::Request::post(&url).header("Content-Type", "application/json");
+    if let Some(t) = token {
+        req = req.header("Authorization", &auth_header(t));
+    }
+    let request = req.body(body).map_err(|_| ApiError::local("Could not prepare the request. Nothing was sent."))?;
+    let response = request.send().await.map_err(|_| ApiError::unreachable())?;
+    read_json_reply(response).await
+}
+
+fn session_from(v: &serde_json::Value) -> Result<Session, ApiError> {
+    let token = jstr(v, "token");
+    if token.is_empty() {
+        return Err(ApiError::local("The intake service did not start a session, so you are not signed in. Please try again."));
+    }
+    Ok(Session { token, profile: parse_profile(v) })
+}
+
+/// Salt for the browser-side password derivation. Must match the worker's documentation exactly:
+/// JavaScript String.prototype.trim and toLowerCase are used so both sides normalize identically.
+const PASSWORD_SALT_PREFIX: &str = "sst-intake-pw-v1:";
+const PASSWORD_ITERATIONS: u32 = 600_000;
+
+fn normalize_email(email: &str) -> String {
+    js_sys::JsString::from(email).trim().to_lower_case().into()
+}
+
+/// Derives the 64-hex password key in the browser. None if WebCrypto is unavailable (for example on plain http).
+async fn derive_password_key(email: &str, password: &str) -> Option<String> {
+    let subtle = web_sys::window()?.crypto().ok()?.subtle();
+    let salt = js_sys::Uint8Array::from(format!("{PASSWORD_SALT_PREFIX}{}", normalize_email(email)).as_bytes());
+    let pw = js_sys::Uint8Array::from(password.as_bytes());
+    let usages = js_sys::Array::of1(&wasm_bindgen::JsValue::from_str("deriveBits"));
+    let base_val = wasm_bindgen_futures::JsFuture::from(subtle.import_key_with_str("raw", &pw, "PBKDF2", false, &usages).ok()?).await.ok()?;
+    let base: web_sys::CryptoKey = wasm_bindgen::JsCast::dyn_into(base_val).ok()?;
+    let params = web_sys::Pbkdf2Params::new_with_str("PBKDF2", "SHA-256", PASSWORD_ITERATIONS, &salt);
+    let bits = wasm_bindgen_futures::JsFuture::from(subtle.derive_bits_with_object(&params, &base, 256).ok()?).await.ok()?;
+    Some(js_sys::Uint8Array::new(&bits).to_vec().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+fn derive_failed() -> ApiError {
+    ApiError::local("This browser could not secure your password. Nothing was sent. Please try a current browser.")
+}
+
+async fn api_register(email: &str, password: &str, details: &Details, categories: &str) -> Result<Session, ApiError> {
+    let key = derive_password_key(email, password).await.ok_or_else(derive_failed)?;
+    let mut body = details.to_json();
+    body["email"] = serde_json::json!(email);
+    body["password_key"] = serde_json::json!(key);
+    body["categories"] = serde_json::json!(categories);
+    let v = post_json(format!("{}{EP_REGISTER}", api_base()), None, body.to_string()).await?;
+    session_from(&v)
+}
+
+async fn api_login(email: &str, password: &str) -> Result<Session, ApiError> {
+    let key = derive_password_key(email, password).await.ok_or_else(derive_failed)?;
+    let body = serde_json::json!({ "email": email, "password_key": key }).to_string();
+    let v = post_json(format!("{}{EP_LOGIN}", api_base()), None, body.to_string()).await?;
+    session_from(&v)
+}
+
+async fn api_logout(token: &str) -> Result<(), ApiError> {
+    let request = gloo_net::http::Request::post(&format!("{}{EP_LOGOUT}", api_base()))
+        .header("Authorization", &auth_header(token))
+        .build()
+        .map_err(|_| ApiError::local("Could not prepare the request."))?;
+    let response = request.send().await.map_err(|_| ApiError::unreachable())?;
+    read_json_reply(response).await.map(|_| ())
+}
+
+async fn api_files(token: &str) -> Result<AccountData, ApiError> {
+    let request = gloo_net::http::Request::get(&format!("{}{EP_FILES}", api_base()))
+        .header("Authorization", &auth_header(token))
+        .build()
+        .map_err(|_| ApiError::local("Could not prepare the request."))?;
+    let response = request.send().await.map_err(|_| ApiError::unreachable())?;
+    let v = read_json_reply(response).await?;
+    Ok(parse_account(&v))
+}
+
+async fn api_upload(token: &str, file: &web_sys::File) -> Result<(), ApiError> {
+    // The raw file is the body, so the browser sends Content-Length and the worker can stream it.
+    let request = gloo_net::http::Request::post(&format!("{}{EP_UPLOAD}", api_base()))
+        .header("Authorization", &auth_header(token))
+        .header("Content-Type", "application/octet-stream")
+        .header("X-File-Name", &String::from(js_sys::encode_uri_component(&file.name())))
+        .body(file.clone())
+        .map_err(|_| ApiError::local("Could not prepare the upload. Nothing was sent."))?;
+    let response = request.send().await.map_err(|_| {
+        ApiError { status: 0, code: "unreachable".into(), message: "Could not reach the intake service. This file was not uploaded.".into(), fields: Vec::new() }
+    })?;
+    read_json_reply(response).await.map(|_| ())
+}
+
+async fn api_save_profile(token: &str, details: &Details, wallet: &str, categories: &str) -> Result<AccountData, ApiError> {
+    let mut body = details.to_json();
+    body["wallet"] = serde_json::json!(wallet);
+    body["categories"] = serde_json::json!(categories);
+    let v = post_json(format!("{}{EP_PROFILE}", api_base()), Some(token), body.to_string()).await?;
+    if v.get("saved").and_then(|x| x.as_bool()) != Some(true) {
+        return Err(ApiError::local("The intake service did not confirm that your details were saved."));
+    }
+    Ok(parse_account(&v))
+}
+
+async fn api_submit(token: &str, details: &Details, wallet: &str, categories: &str) -> Result<(AccountData, bool), ApiError> {
+    let mut body = details.to_json();
+    body["wallet"] = serde_json::json!(wallet);
+    body["categories"] = serde_json::json!(categories);
+    let v = post_json(format!("{}{EP_SUBMIT}", api_base()), Some(token), body.to_string()).await?;
+    let data = parse_account(&v);
+    if data.profile.status != "submitted" {
+        return Err(ApiError::local("The intake service did not confirm the submission. Please check your account and try again."));
+    }
+    let already = v.get("already_submitted").and_then(|x| x.as_bool()).unwrap_or(false);
+    Ok((data, already))
+}
+
+/// Which sign-in providers the worker has configured. Any failure means no provider buttons.
+async fn api_providers() -> (bool, bool) {
+    let Ok(request) = gloo_net::http::Request::get(&format!("{}{EP_PROVIDERS}", api_base())).build() else { return (false, false) };
+    let Ok(response) = request.send().await else { return (false, false) };
+    match read_json_reply(response).await {
+        Ok(v) => (jbool(&v, "google"), jbool(&v, "apple")),
+        Err(_) => (false, false),
+    }
+}
+
+async fn api_auth_start(provider: &str, bind_hash: &str, draft: serde_json::Value) -> Result<String, ApiError> {
+    let body = serde_json::json!({ "provider": provider, "bind_hash": bind_hash, "draft": draft }).to_string();
+    let v = post_json(format!("{}{EP_AUTH_START}", api_base()), None, body).await?;
+    let url = jstr(&v, "url");
+    if !(url.starts_with("https://") || url.starts_with("http://127.0.0.1:") || url.starts_with("http://localhost:")) {
+        return Err(ApiError::local(BAD_REPLY));
+    }
+    Ok(url)
+}
+
+struct ExchangeResult {
+    session: Session,
+    draft: serde_json::Value,
+    account: AccountData,
+}
+
+async fn api_auth_exchange(code: &str, bind: &str) -> Result<ExchangeResult, ApiError> {
+    let body = serde_json::json!({ "code": code, "bind": bind }).to_string();
+    let v = post_json(format!("{}{EP_AUTH_EXCHANGE}", api_base()), None, body).await?;
+    let session = session_from(&v)?;
+    let account = parse_account(v.get("account").unwrap_or(&v));
+    Ok(ExchangeResult { session, draft: v.get("draft").cloned().unwrap_or(serde_json::Value::Null), account })
+}
+
+/// Fetches one stored file with the Bearer token and returns it as a blob.
+async fn api_download(token: &str, id: &str) -> Result<web_sys::Blob, ApiError> {
+    let request = gloo_net::http::Request::get(&format!("{}{}", api_base(), ep_file(id)))
+        .header("Authorization", &auth_header(token))
+        .build()
+        .map_err(|_| ApiError::local("Could not prepare the request."))?;
+    let response = request.send().await.map_err(|_| ApiError {
+        status: 0,
+        code: "unreachable".into(),
+        message: "Could not reach the intake service. The file was not opened.".into(),
+        fields: Vec::new(),
+    })?;
+    let status = response.status();
+    if !(200..300).contains(&status) {
+        return Err(read_json_reply(response).await.err().unwrap_or(ApiError { status, code: String::new(), message: String::new(), fields: Vec::new() }));
+    }
+    let ctype = response.headers().get("content-type").unwrap_or_default().to_ascii_lowercase();
+    if ctype.contains("json") || ctype.contains("text/html") {
+        return Err(ApiError::local(BAD_REPLY));
+    }
+    let bytes = response.binary().await.map_err(|_| ApiError::local("The file could not be read."))?;
+    let parts = js_sys::Array::new();
+    parts.push(&js_sys::Uint8Array::from(bytes.as_slice()));
+    let opts = web_sys::BlobPropertyBag::new();
+    opts.set_type(if ctype.is_empty() { "application/octet-stream" } else { &ctype });
+    let blob = web_sys::Blob::new_with_u8_array_sequence_and_options(&parts, &opts)
+        .map_err(|_| ApiError::local("The file could not be read."))?;
+    if blob.size() <= 0.0 {
+        return Err(ApiError::local("The file came back empty."));
+    }
+    Ok(blob)
+}
+
+fn local_store() -> Option<web_sys::Storage> {
+    web_sys::window().and_then(|w| w.local_storage().ok().flatten())
+}
+fn session_store() -> Option<web_sys::Storage> {
+    web_sys::window().and_then(|w| w.session_storage().ok().flatten())
+}
+fn saved_token() -> String {
+    local_store().and_then(|s| s.get_item(TOKEN_KEY).ok().flatten()).unwrap_or_default()
+}
+fn save_token(token: &str) {
+    if let Some(s) = local_store() {
+        let _ = s.set_item(TOKEN_KEY, token);
+    }
+}
+fn forget_token() {
+    if let Some(s) = local_store() {
+        let _ = s.remove_item(TOKEN_KEY);
+    }
+}
+
+fn random_hex() -> String {
+    let mut bytes = [0u8; 32];
+    if let Some(c) = web_sys::window().and_then(|w| w.crypto().ok()) {
+        let _ = c.get_random_values_with_u8_array(&mut bytes);
+    }
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+async fn sha256_hex(text: &str) -> Option<String> {
+    let subtle = web_sys::window()?.crypto().ok()?.subtle();
+    let data = js_sys::Uint8Array::from(text.as_bytes());
+    let buf = wasm_bindgen_futures::JsFuture::from(subtle.digest_with_str_and_buffer_source("SHA-256", &data).ok()?).await.ok()?;
+    Some(js_sys::Uint8Array::new(&buf).to_vec().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Reads "#sst_auth=..." / "#sst_auth_error=..." from the URL and removes it from the address bar.
+fn take_auth_return() -> Option<(String, String)> {
+    let window = web_sys::window()?;
+    let hash = window.location().hash().ok()?;
+    let body = hash.trim_start_matches('#');
+    let (key, value) = body.split_once('=')?;
+    if key != RETURN_CODE_KEY && key != RETURN_ERROR_KEY {
+        return None;
+    }
+    let value = String::from(js_sys::decode_uri_component(value).ok()?.as_string()?);
+    if let Ok(history) = window.history() {
+        let _ = history.replace_state_with_url(&JsValue::NULL, "", Some("#home"));
+    }
+    Some((key.to_string(), value))
+}
+
+fn focus_id(id: &str) {
+    if let Some(el) = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.get_element_by_id(id))
+        .and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok())
+    {
+        let _ = el.focus();
+    }
+}
+
+/// Opens a blob in a new tab through a temporary object URL (no token, no public link).
+/// If the browser blocks the new tab, the file is downloaded instead.
+fn open_blob(blob: &web_sys::Blob, filename: &str) {
+    let Ok(url) = web_sys::Url::create_object_url_with_blob(blob) else { return };
+    let Some(document) = web_sys::window().and_then(|w| w.document()) else { return };
+    let opened = web_sys::window()
+        .and_then(|w| w.open_with_url_and_target(&url, "_blank").ok().flatten())
+        .is_some();
+    if !opened {
+        if let Ok(a) = document.create_element("a") {
+            let _ = a.set_attribute("href", &url);
+            let _ = a.set_attribute("download", filename);
+            if let Some(a) = a.dyn_ref::<web_sys::HtmlElement>() {
+                a.click();
+            }
+        }
+    }
+    let revoke = Closure::once_into_js(move || {
+        let _ = web_sys::Url::revoke_object_url(&url);
+    });
+    if let Some(w) = web_sys::window() {
+        let _ = w.set_timeout_with_callback_and_timeout_and_arguments_0(revoke.unchecked_ref(), 60_000);
+    }
+}
+
+fn format_size(bytes: f64) -> String {
+    if bytes >= 1024.0 * 1024.0 {
+        format!("{:.1} MB", bytes / (1024.0 * 1024.0))
+    } else if bytes >= 1024.0 {
+        format!("{:.0} KB", bytes / 1024.0)
+    } else {
+        format!("{bytes:.0} bytes")
+    }
+}
+
+/// "2026-12-23T06:29:16.000Z" -> "2026-12-23". Anything else is shown as sent.
+fn format_date(s: &str) -> String {
+    if s.len() >= 10 && s.as_bytes().get(4) == Some(&b'-') {
+        s[..10].to_string()
+    } else {
+        s.to_string()
+    }
+}
+
+fn valid_email(e: &str) -> bool {
+    let e = e.trim();
+    match e.split_once('@') {
+        Some((user, domain)) => {
+            !user.is_empty() && domain.contains('.') && !domain.starts_with('.') && !domain.ends_with('.') && !e.contains(char::is_whitespace)
+        }
+        None => false,
+    }
+}
+
+/// Lenient US phone check: 10 digits, or 11 digits starting with 1. Punctuation is ignored.
+fn valid_phone(p: &str) -> bool {
+    let digits: String = p.chars().filter(|c| c.is_ascii_digit()).collect();
+    let others_ok = p.chars().all(|c| c.is_ascii_digit() || " ()-.+".contains(c));
+    others_ok && (digits.len() == 10 || (digits.len() == 11 && digits.starts_with('1')))
+}
+
+/// ZIP: 5 digits, optionally followed by "-" and 4 digits.
+fn valid_zip(z: &str) -> bool {
+    let z = z.trim();
+    let b = z.as_bytes();
+    match b.len() {
+        5 => b.iter().all(|c| c.is_ascii_digit()),
+        10 => b[..5].iter().all(|c| c.is_ascii_digit()) && b[5] == b'-' && b[6..].iter().all(|c| c.is_ascii_digit()),
+        _ => false,
+    }
+}
+
+/// Best-effort split of the step 1 legal name into first, middle, last, and suffix.
+fn split_legal_name(full: &str) -> (String, String, String, String) {
+    let mut parts: Vec<String> = full.split_whitespace().map(|s| s.to_string()).collect();
+    let mut suffix = String::new();
+    if parts.len() > 2 {
+        let last = parts.last().unwrap().trim_end_matches('.').to_ascii_lowercase();
+        if ["jr", "sr", "ii", "iii", "iv"].contains(&last.as_str()) {
+            let s = parts.pop().unwrap();
+            let s = s.trim_end_matches(',').trim_end_matches('.').to_string();
+            suffix = SUFFIXES.iter().find(|x| x.trim_end_matches('.').eq_ignore_ascii_case(&s)).map(|x| x.to_string()).unwrap_or_default();
+        }
+    }
+    if let Some(last) = parts.last_mut() {
+        *last = last.trim_end_matches(',').to_string();
+    }
+    match parts.len() {
+        0 => (String::new(), String::new(), String::new(), suffix),
+        1 => (parts[0].clone(), String::new(), String::new(), suffix),
+        2 => (parts[0].clone(), String::new(), parts[1].clone(), suffix),
+        _ => (parts[0].clone(), parts[1..parts.len() - 1].join(" "), parts[parts.len() - 1].clone(), suffix),
+    }
+}
+
+/// Checks the first bytes of a file: %PDF-, PNG signature, or JPEG SOI.
+async fn file_signature_ok(file: &web_sys::File) -> bool {
+    let head = file.slice_with_f64_and_f64(0.0, 8.0).ok();
+    let Some(head) = head else { return false };
+    let Ok(buf) = wasm_bindgen_futures::JsFuture::from(head.array_buffer()).await else { return false };
+    let bytes = js_sys::Uint8Array::new(&buf).to_vec();
+    bytes.starts_with(b"%PDF-")
+        || bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a])
+        || bytes.starts_with(&[0xff, 0xd8, 0xff])
+}
+
+fn has_allowed_extension(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    n.ends_with(".pdf") || n.ends_with(".jpg") || n.ends_with(".jpeg") || n.ends_with(".png")
+}
+
+fn files_from_input(input: &web_sys::HtmlInputElement) -> Vec<web_sys::File> {
+    match input.files() {
+        Some(list) => (0..list.length()).filter_map(|i| list.get(i)).collect(),
+        None => Vec::new(),
+    }
+}
+
+/// Basic XRP Ledger classic address check: starts with r, 25 to 35 characters,
+/// Base58 alphabet (no 0, O, I, or l).
+fn looks_like_xrpl_address(s: &str) -> bool {
+    const B58: &str = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+    s.starts_with('r') && (25..=35).contains(&s.len()) && s.chars().all(|c| B58.contains(c))
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum AuthMode {
+    Create,
+    SignIn,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct UploadResult {
+    name: String,
+    ok: bool,
+    message: String,
+}
+
+/// One text field of the basic info form. "prefix" is "p-" or "a-" so step 3 and the account view have separate ids.
+#[component]
+fn TextField(
+    prefix: &'static str,
+    key: &'static str,
+    label: &'static str,
+    autocomplete: &'static str,
+    #[prop(optional)] optional: bool,
+    #[prop(optional)] inputmode: &'static str,
+    details: ReadSignal<Details>,
+    set_details: WriteSignal<Details>,
+    errors: ReadSignal<Vec<(String, String)>>,
+    set_errors: WriteSignal<Vec<(String, String)>>,
+    #[prop(optional)] disabled: Signal<bool>,
+) -> impl IntoView {
+    let id = format!("{}{}", prefix, key.replace('_', "-"));
+    let err_id = format!("{id}-err");
+    let value = move || details.get().get(key);
+    let error = move || errors.get().iter().find(|(k, _)| k == key).map(|(_, m)| m.clone()).unwrap_or_default();
+    let error2 = error.clone();
+    let has_error = move || !error().is_empty();
+    view! {
+        <div class="field">
+            <label for=id.clone()>{label}{optional.then_some(" (optional)")}</label>
+            <input id=id.clone() r#type="text" autocomplete=autocomplete inputmode=inputmode
+                prop:value=value
+                aria-invalid=move || has_error().to_string()
+                aria-describedby=err_id.clone()
+                disabled=move || disabled.get()
+                on:input=move |ev| {
+                    let v = event_target_value(&ev);
+                    set_details.update(|d| d.set(key, v));
+                    set_errors.update(|e| e.retain(|(k, _)| k != key));
+                } />
+            <p class="field-error" id=err_id role="alert">{error2}</p>
+        </div>
+    }
+}
+
+/// The basic info form: title, names, address, phone.
+#[component]
+fn DetailsFields(
+    prefix: &'static str,
+    details: ReadSignal<Details>,
+    set_details: WriteSignal<Details>,
+    errors: ReadSignal<Vec<(String, String)>>,
+    set_errors: WriteSignal<Vec<(String, String)>>,
+    disabled: Signal<bool>,
+) -> impl IntoView {
+    let sel = move |key: &'static str, label: &'static str, autocomplete: &'static str, options: &'static [&'static str]| {
+        let id = format!("{}{}", prefix, key.replace('_', "-"));
+        view! {
+            <div class="field">
+                <label for=id.clone()>{label}" (optional)"</label>
+                <select id=id autocomplete=autocomplete disabled=move || disabled.get()
+                    on:change=move |ev| { let v = event_target_value(&ev); set_details.update(|d| d.set(key, v)); }>
+                    <option value="" selected=move || details.get().get(key).is_empty()>""</option>
+                    {options.iter().map(|o| {
+                        let o = *o;
+                        view! { <option value=o selected=move || details.get().get(key) == o>{o}</option> }
+                    }).collect_view()}
+                </select>
+            </div>
+        }
+    };
+    view! {
+        <div class="form-grid details-grid">
+            {sel("title", "Title", "honorific-prefix", &TITLES)}
+            <TextField prefix key="first_name" label="First name" autocomplete="given-name" details set_details errors set_errors disabled />
+            <TextField prefix key="middle_name" label="Middle name" autocomplete="additional-name" optional=true details set_details errors set_errors disabled />
+            <TextField prefix key="last_name" label="Last name" autocomplete="family-name" details set_details errors set_errors disabled />
+            {sel("suffix", "Suffix", "honorific-suffix", &SUFFIXES)}
+            <TextField prefix key="street" label="Street address" autocomplete="address-line1" details set_details errors set_errors disabled />
+            <TextField prefix key="apt" label="Apt / unit" autocomplete="address-line2" optional=true details set_details errors set_errors disabled />
+            <TextField prefix key="city" label="City" autocomplete="address-level2" details set_details errors set_errors disabled />
+            <TextField prefix key="state" label="State" autocomplete="address-level1" details set_details errors set_errors disabled />
+            <TextField prefix key="zip" label="ZIP code" autocomplete="postal-code" inputmode="numeric" details set_details errors set_errors disabled />
+            <TextField prefix key="phone" label="Phone" autocomplete="tel" inputmode="tel" details set_details errors set_errors disabled />
+        </div>
+    }
+}
+
+fn provider_message(reason: &str) -> &'static str {
+    match reason {
+        "cancelled" => "Sign-in was cancelled. You can try again or use an email and password.",
+        "expired" => "The sign-in took too long or has expired. Please try again.",
+        "bad_state" | "bad_code" => "That sign-in could not be confirmed. Please start again from this page.",
+        "bad_nonce" | "bad_signature" | "bad_audience" | "bad_issuer" | "expired_token" | "bad_token" => {
+            "The sign-in from the provider could not be verified. You are not signed in. Please try again."
+        }
+        "use_password" => "An account already exists for this email with a password. Sign in with your email and password instead.",
+        "use_other_provider" => "An account already exists for this email with a different sign-in method. Use that method to sign in.",
+        "no_email" => "The provider did not share an email address. Please create an account with your email and a password.",
+        "email_unverified" => "The provider has not confirmed that email address. Please create an account with your email and a password.",
+        "not_configured" | "provider_unavailable" | "token_exchange_failed" => "That sign-in option is not available right now. Please use an email and password.",
+        "rate_limited" => "Too many attempts. Please wait 15 minutes and try again.",
+        _ => "Sign-in did not complete. You are not signed in. Please try again.",
+    }
+}
+
 #[component]
 fn Portal() -> impl IntoView {
     let (step, set_step) = signal(1u8);
-    let (income, set_income) = signal(false);
-    let (joint, set_joint) = signal(false);
-    let (worth, set_worth) = signal(false);
-    let (license, set_license) = signal(false);
-    let (entity, set_entity) = signal(false);
-    let qualifies =
-        move || income.get() || joint.get() || worth.get() || license.get() || entity.get();
+    let (name, set_name) = signal(String::new());
+    let (email, set_email) = signal(String::new());
+    let (state, set_state) = signal(String::new());
+    let (cats, set_cats) = signal([false; 5]);
+    let (wallet, set_wallet) = signal(String::new());
 
-    let (status, set_status) = signal(String::new());
-    let (sending, set_sending) = signal(false);
-    let (sent, set_sent) = signal(false);
+    let (name_err, set_name_err) = signal(String::new());
+    let (email_err, set_email_err) = signal(String::new());
+    let (state_err, set_state_err) = signal(String::new());
+    let (cats_err, set_cats_err) = signal(String::new());
+    let (wallet_err, set_wallet_err) = signal(String::new());
+    let (acct_email_err, set_acct_email_err) = signal(String::new());
+    let (pw_err, set_pw_err) = signal(String::new());
 
-    let submit = move |_| {
-        // Hard stop while the section is locked, even if the cover is removed.
-        if !ELIGIBILITY_OPEN || sending.get_untracked() || sent.get_untracked() {
-            return;
-        }
-        let name = val("p-name").trim().to_string();
-        let email = val("p-email").trim().to_string();
-        let state = val("p-state").trim().to_string();
-        let wallet = val("p-wallet").trim().to_string();
+    let (mode, set_mode) = signal(AuthMode::Create);
+    let (acct_email, set_acct_email) = signal(String::new());
+    let (password, set_password) = signal(String::new());
+    let (password2, set_password2) = signal(String::new());
+    let (pw2_err, set_pw2_err) = signal(String::new());
+    let (auth_busy, set_auth_busy) = signal(false);
+    let (auth_msg, set_auth_msg) = signal(String::new());
+    // Step 3 basic info (id prefix "p-") and its inline errors.
+    let (details, set_details) = signal(Details::default());
+    let (detail_errs, set_detail_errs) = signal(Vec::<(String, String)>::new());
+    // Account view / finish-your-details basic info (id prefix "a-").
+    let (adetails, set_adetails) = signal(Details::default());
+    let (adetail_errs, set_adetail_errs) = signal(Vec::<(String, String)>::new());
+    let (providers, set_providers) = signal((false, false));
+    let (provider_busy, set_provider_busy) = signal(String::new());
+    let (returning, set_returning) = signal(false);
+    let (needs_details, set_needs_details) = signal(false);
+    let (saving, set_saving) = signal(false);
+    let (save_msg, set_save_msg) = signal(String::new());
+    let (prefilled, set_prefilled) = signal(false);
 
-        if name.is_empty() || email.is_empty() || state.is_empty() {
-            set_status.set(
-                "Go back to step 1 and fill in your legal name, email, and state of residence."
-                    .to_string(),
-            );
-            return;
-        }
-        if !email.contains('@') || !email.contains('.') {
-            set_status.set("Go back to step 1 and enter a valid email address.".to_string());
-            return;
-        }
-        if !looks_like_xrpl_address(&wallet) {
-            set_status.set("Enter the XRP Ledger r-address you control.".to_string());
-            return;
-        }
+    let (token, set_token) = signal(String::new());
+    let (loading, set_loading) = signal(false);
+    let (account_email, set_account_email) = signal(String::new());
+    let (files, set_files) = signal(Vec::<StoredFile>::new());
+    let (files_loaded, set_files_loaded) = signal(false);
+    let (files_error, set_files_error) = signal(String::new());
+    let (submitted_at, set_submitted_at) = signal(String::new());
+    let (last_submitted_at, set_last_submitted_at) = signal(String::new());
+    let (submission_count, set_submission_count) = signal(0u64);
+    let (submitted, set_submitted) = signal(false);
+    let (has_unsubmitted, set_has_unsubmitted) = signal(false);
+    let (unsubmitted_files, set_unsubmitted_files) = signal(0u64);
+    let (details_changed, set_details_changed) = signal(false);
 
-        let files = chosen_files();
-        if files.is_empty() {
-            set_status.set("Attach at least one proof document.".to_string());
-            return;
-        }
-        if files.len() > MAX_FILES {
-            set_status.set(format!("Attach no more than {MAX_FILES} files."));
-            return;
-        }
-        let total: f64 = files.iter().map(|f| f.size()).sum();
-        if total > MAX_TOTAL_BYTES {
-            set_status.set(
-                "The attached files are too large together. Keep them under 25 MB.".to_string(),
-            );
-            return;
-        }
+    let (uploading, set_uploading) = signal(false);
+    let (upload_results, set_upload_results) = signal(Vec::<UploadResult>::new());
+    let (opening, set_opening) = signal(String::new());
+    let (file_msg, set_file_msg) = signal(String::new());
+    let (submitting, set_submitting) = signal(false);
+    let (submit_msg, set_submit_msg) = signal(String::new());
+    let (signing_out, set_signing_out) = signal(false);
 
-        let mut paths = Vec::new();
-        if income.get_untracked() {
-            paths.push("Income over $200,000");
-        }
-        if joint.get_untracked() {
-            paths.push("Joint income over $300,000");
-        }
-        if worth.get_untracked() {
-            paths.push("Net worth over $1,000,000 excluding primary residence");
-        }
-        if license.get_untracked() {
-            paths.push("Series 7, 65, or 82 in good standing");
-        }
-        if entity.get_untracked() {
-            paths.push("Entity with $5,000,000 in assets, or all owners accredited");
-        }
+    let qualifies = move || cats.get().iter().any(|c| *c);
+    let signed_in = move || !token.get().is_empty();
+    let busy = move || uploading.get() || submitting.get() || signing_out.get() || saving.get() || !opening.get().is_empty();
+    let form_busy = Signal::derive(move || auth_busy.get() || !provider_busy.get().is_empty() || returning.get());
+    let acct_form_busy = Signal::derive(move || busy());
+    let show_details = move || signed_in() && needs_details.get();
+    let show_account = move || signed_in() && !needs_details.get();
+    let any_provider = move || { let (g, a) = providers.get(); g || a };
 
-        let intake = Intake {
-            name,
-            email,
-            state,
-            wallet,
-            categories: paths.join("; "),
-            files,
-        };
-        set_sending.set(true);
-        set_status.set("Sending...".to_string());
-        spawn_local(async move {
-            match submit_intake(intake).await {
-                Ok(()) => {
-                    set_sent.set(true);
-                    set_status.set("Received. Sending this does not verify you, authorize a wallet, or accept a subscription.".to_string());
-                }
-                Err(msg) => set_status.set(msg),
+    let chosen_categories = move || {
+        let c = cats.get_untracked();
+        CATEGORIES
+            .iter()
+            .zip(c.iter())
+            .filter(|(_, on)| **on)
+            .map(|(cat, _)| cat.1)
+            .collect::<Vec<_>>()
+            .join("; ")
+    };
+    let set_cats_from = move |categories: &str| {
+        let mut next = [false; 5];
+        for (i, cat) in CATEGORIES.iter().enumerate() {
+            next[i] = categories.split("; ").any(|s| s.trim() == cat.1);
+        }
+        set_cats.set(next);
+    };
+
+    // Checks the basic info. "require_all" is true when creating an account or finishing details.
+    let validate_details = move |d: &Details, require_all: bool| -> Vec<(String, String)> {
+        let mut errs = Vec::new();
+        let req = |key: &str, value: &str, msg: &str, errs: &mut Vec<(String, String)>| {
+            if require_all && value.trim().is_empty() {
+                errs.push((key.to_string(), msg.to_string()));
             }
-            set_sending.set(false);
+        };
+        req("first_name", &d.first_name, "Enter your first name.", &mut errs);
+        req("last_name", &d.last_name, "Enter your last name.", &mut errs);
+        req("street", &d.street, "Enter your street address.", &mut errs);
+        req("city", &d.city, "Enter your city.", &mut errs);
+        req("state", &d.state, "Enter your state.", &mut errs);
+        if d.zip.trim().is_empty() {
+            if require_all {
+                errs.push(("zip".into(), "Enter your ZIP code.".into()));
+            }
+        } else if !valid_zip(&d.zip) {
+            errs.push(("zip".into(), "Enter a 5-digit ZIP code, or ZIP+4.".into()));
+        }
+        if d.phone.trim().is_empty() {
+            if require_all {
+                errs.push(("phone".into(), "Enter your phone number.".into()));
+            }
+        } else if !valid_phone(&d.phone) {
+            errs.push(("phone".into(), "Enter a 10-digit US phone number.".into()));
+        }
+        errs
+    };
+
+    // Ends the local session and returns to the sign-in form.
+    let end_session = move |message: String| {
+        forget_token();
+        set_token.set(String::new());
+        set_files.set(Vec::new());
+        set_files_loaded.set(false);
+        set_upload_results.set(Vec::new());
+        set_file_msg.set(String::new());
+        set_submit_msg.set(String::new());
+        set_save_msg.set(String::new());
+        set_submitted.set(false);
+        set_submitted_at.set(String::new());
+        set_has_unsubmitted.set(false);
+        set_needs_details.set(false);
+        set_adetails.set(Details::default());
+        set_adetail_errs.set(Vec::new());
+        set_password.set(String::new());
+        set_password2.set(String::new());
+        set_pw2_err.set(String::new());
+        set_wallet.set(String::new());
+        set_mode.set(AuthMode::SignIn);
+        set_step.set(3);
+        set_auth_msg.set(message);
+    };
+
+    // Applies an account payload to the view. "replace" overwrites the editable fields with saved values.
+    let apply_account = move |data: AccountData, replace: bool| {
+        let p = data.profile.clone();
+        if !p.email.is_empty() {
+            set_account_email.set(p.email.clone());
+        }
+        if replace {
+            set_adetails.set(p.details.clone());
+            set_wallet.set(p.wallet.clone());
+            set_cats_from(&p.categories);
+        } else {
+            // Saved values fill anything the visitor has not typed in this visit.
+            set_adetails.update(|d| {
+                for k in ["title", "first_name", "middle_name", "last_name", "suffix", "street", "apt", "city", "state", "zip", "phone"] {
+                    let saved = p.details.get(k);
+                    if d.get(k).trim().is_empty() && !saved.is_empty() {
+                        d.set(k, saved);
+                    }
+                }
+            });
+            if wallet.get_untracked().trim().is_empty() && !p.wallet.is_empty() {
+                set_wallet.set(p.wallet.clone());
+            }
+            if !p.categories.is_empty() && !cats.get_untracked().iter().any(|c| *c) {
+                set_cats_from(&p.categories);
+            }
+        }
+        set_submitted.set(p.status == "submitted");
+        set_submitted_at.set(p.submitted_at);
+        set_last_submitted_at.set(p.last_submitted_at);
+        set_submission_count.set(p.submission_count);
+        set_has_unsubmitted.set(data.has_unsubmitted_changes);
+        set_unsubmitted_files.set(data.unsubmitted_files);
+        set_details_changed.set(data.details_changed);
+        set_files.set(data.files);
+        set_files_loaded.set(true);
+        set_needs_details.set(!p.profile_complete);
+    };
+
+    // Loads the file list and saved profile for the signed-in account.
+    let load_account = move |t: String, keep_entered: bool| {
+        set_loading.set(true);
+        set_files_error.set(String::new());
+        spawn_local(async move {
+            match api_files(&t).await {
+                Ok(data) => apply_account(data, !keep_entered),
+                Err(e) if e.is_auth() => end_session(EXPIRED.to_string()),
+                Err(e) => {
+                    set_files_error.set(if e.status == 0 && e.code == "unreachable" {
+                        "Could not reach the intake service to load your files. Nothing was changed.".to_string()
+                    } else if e.message.is_empty() {
+                        "Your files could not be loaded. Please try again.".to_string()
+                    } else {
+                        e.message
+                    });
+                }
+            }
+            set_loading.set(false);
         });
     };
 
+    // Restores the step 1-3 answers kept on the server across a Google/Apple redirect.
+    let restore_draft = move |draft: &serde_json::Value| {
+        if !draft.is_object() {
+            return;
+        }
+        let d_name = jstr(draft, "legal_name");
+        if !d_name.is_empty() {
+            set_name.set(d_name);
+        }
+        let d_email = jstr(draft, "email");
+        if !d_email.is_empty() {
+            set_email.set(d_email);
+        }
+        if let Some(list) = draft.get("categories").and_then(|c| c.as_array()) {
+            let mut next = [false; 5];
+            for (i, cat) in CATEGORIES.iter().enumerate() {
+                next[i] = list.iter().any(|c| c.as_str() == Some(cat.1));
+            }
+            if next.iter().any(|c| *c) {
+                set_cats.set(next);
+            }
+        }
+        set_details.update(|d| {
+            for k in ["title", "first_name", "middle_name", "last_name", "suffix", "street", "apt", "city", "state", "zip", "phone"] {
+                let v = jstr(draft, k);
+                if !v.is_empty() {
+                    d.set(k, v);
+                }
+            }
+        });
+    };
+
+    // Page load: finish a Google/Apple return, or reopen a saved session.
+    Effect::new(move |_| {
+        let auth_return = take_auth_return();
+        let saved = saved_token();
+        spawn_local(async move {
+            set_providers.set(api_providers().await);
+        });
+        match auth_return {
+            Some((key, value)) if key == RETURN_ERROR_KEY => {
+                set_step.set(3);
+                set_mode.set(AuthMode::SignIn);
+                set_auth_msg.set(provider_message(&value).to_string());
+                if !saved.is_empty() {
+                    set_token.set(saved.clone());
+                    load_account(saved, false);
+                }
+            }
+            Some((_, code)) => {
+                let bind = session_store().and_then(|s| s.get_item(BIND_KEY).ok().flatten()).unwrap_or_default();
+                if let Some(s) = session_store() {
+                    let _ = s.remove_item(BIND_KEY);
+                }
+                set_step.set(3);
+                if bind.is_empty() {
+                    set_mode.set(AuthMode::SignIn);
+                    set_auth_msg.set("This sign-in was started in a different browser or tab. Please try signing in again.".into());
+                    return;
+                }
+                set_returning.set(true);
+                set_auth_msg.set("Finishing sign-in...".into());
+                spawn_local(async move {
+                    match api_auth_exchange(&code, &bind).await {
+                        Ok(res) => {
+                            save_token(&res.session.token);
+                            restore_draft(&res.draft);
+                            set_account_email.set(res.session.profile.email.clone());
+                            let mut account = res.account;
+                            // Answers from before the redirect fill anything the account does not have yet.
+                            let p = &mut account.profile;
+                            for k in ["title", "first_name", "middle_name", "last_name", "suffix", "street", "apt", "city", "state", "zip", "phone"] {
+                                let v = jstr(&res.draft, k);
+                                if p.details.get(k).is_empty() && !v.is_empty() {
+                                    p.details.set(k, v);
+                                }
+                            }
+                            if p.categories.is_empty() {
+                                let c = chosen_categories();
+                                if !c.is_empty() {
+                                    p.categories = c;
+                                }
+                            }
+                            apply_account(account, true);
+                            set_token.set(res.session.token);
+                            set_auth_msg.set(String::new());
+                        }
+                        Err(e) => {
+                            set_mode.set(AuthMode::SignIn);
+                            set_auth_msg.set(match (e.status, e.code.as_str()) {
+                                (0, "unreachable") => "Could not reach the intake service to finish signing in. You are not signed in. Please try again.".to_string(),
+                                (_, "invalid_code") if !e.message.is_empty() => e.message,
+                                _ if !e.message.is_empty() && e.status < 500 => e.message,
+                                _ => "Sign-in did not complete. You are not signed in. Please try again.".to_string(),
+                            });
+                        }
+                    }
+                    set_returning.set(false);
+                });
+            }
+            _ => {
+                if !saved.is_empty() {
+                    set_token.set(saved.clone());
+                    set_step.set(3);
+                    load_account(saved, false);
+                }
+            }
+        }
+    });
+
+    let next_from_1 = move |_| {
+        let n = name.get_untracked().trim().to_string();
+        let e = email.get_untracked().trim().to_string();
+        let s = state.get_untracked().trim().to_string();
+        set_name_err.set(if n.is_empty() { "Enter your legal name.".into() } else { String::new() });
+        set_email_err.set(if e.is_empty() {
+            "Enter your email.".into()
+        } else if !valid_email(&e) {
+            "Enter a valid email address.".into()
+        } else {
+            String::new()
+        });
+        set_state_err.set(if s.is_empty() { "Enter your state of residence.".into() } else { String::new() });
+        if n.is_empty() {
+            focus_id("p-name");
+        } else if e.is_empty() || !valid_email(&e) {
+            focus_id("p-email");
+        } else if s.is_empty() {
+            focus_id("p-state");
+        } else {
+            set_step.set(2);
+        }
+    };
+
+    // Prefills step 3 from step 1. Anything already typed in step 3 is kept (step 3 values win).
+    let prefill_step3 = move || {
+        if acct_email.get_untracked().trim().is_empty() {
+            set_acct_email.set(email.get_untracked().trim().to_string());
+        }
+        let (first, middle, last, suffix) = split_legal_name(&name.get_untracked());
+        let s1 = state.get_untracked().trim().to_string();
+        let first_time = !prefilled.get_untracked();
+        set_details.update(|d| {
+            let fill = |d: &mut Details, k: &str, v: String| {
+                if d.get(k).trim().is_empty() && !v.is_empty() {
+                    d.set(k, v);
+                }
+            };
+            if first_time || (d.first_name.trim().is_empty() && d.last_name.trim().is_empty()) {
+                fill(d, "first_name", first);
+                fill(d, "middle_name", middle);
+                fill(d, "last_name", last);
+                fill(d, "suffix", suffix);
+            }
+            fill(d, "state", s1);
+        });
+        set_prefilled.set(true);
+    };
+
+    let next_from_2 = move |_| {
+        if qualifies() {
+            set_cats_err.set(String::new());
+            prefill_step3();
+            set_mode.set(AuthMode::Create);
+            set_auth_msg.set(String::new());
+            set_step.set(3);
+        } else {
+            set_cats_err.set("Check a category to continue. If none applies, this offering is not open to you.".into());
+        }
+    };
+
+    let go_sign_in = move |_| {
+        set_mode.set(AuthMode::SignIn);
+        set_auth_msg.set(String::new());
+        set_pw_err.set(String::new());
+        set_acct_email_err.set(String::new());
+        if acct_email.get_untracked().trim().is_empty() {
+            set_acct_email.set(email.get_untracked().trim().to_string());
+        }
+        set_step.set(3);
+        focus_id("p-acct-email");
+    };
+
+    let do_auth = move |_| {
+        if !ELIGIBILITY_OPEN || form_busy.get_untracked() {
+            return;
+        }
+        let m = mode.get_untracked();
+        let e = acct_email.get_untracked().trim().to_string();
+        let pw = password.get_untracked();
+        set_acct_email_err.set(if e.is_empty() {
+            "Enter your email.".into()
+        } else if !valid_email(&e) {
+            "Enter a valid email address.".into()
+        } else {
+            String::new()
+        });
+        set_pw_err.set(if pw.is_empty() {
+            "Enter your password.".into()
+        } else if m == AuthMode::Create && pw.chars().count() < MIN_PASSWORD_LEN {
+            format!("Use a password with at least {MIN_PASSWORD_LEN} characters.")
+        } else {
+            String::new()
+        });
+        let pw2 = password2.get_untracked();
+        set_pw2_err.set(if m == AuthMode::Create && (pw2.is_empty() || pw2 != pw) {
+            "Passwords do not match.".into()
+        } else {
+            String::new()
+        });
+        let d = details.get_untracked();
+        let errs = if m == AuthMode::Create { validate_details(&d, true) } else { Vec::new() };
+        set_detail_errs.set(errs.clone());
+        if m == AuthMode::Create {
+            if let Some((k, _)) = errs.first() {
+                set_auth_msg.set("Please fix the fields marked above.".into());
+                focus_id(&format!("p-{}", k.replace('_', "-")));
+                return;
+            }
+        }
+        if !acct_email_err.get_untracked().is_empty() {
+            focus_id("p-acct-email");
+            return;
+        }
+        if !pw_err.get_untracked().is_empty() {
+            focus_id("p-password");
+            return;
+        }
+        if !pw2_err.get_untracked().is_empty() {
+            focus_id("p-password2");
+            return;
+        }
+        set_auth_busy.set(true);
+        set_auth_msg.set(if m == AuthMode::Create { "Creating your account...".into() } else { "Signing in...".into() });
+        spawn_local(async move {
+            let result = if m == AuthMode::Create {
+                api_register(&e, &pw, &d, &chosen_categories()).await
+            } else {
+                api_login(&e, &pw).await
+            };
+            set_password.set(String::new());
+            set_password2.set(String::new());
+            match result {
+                Ok(session) => {
+                    save_token(&session.token);
+                    set_account_email.set(if session.profile.email.is_empty() { e.clone() } else { session.profile.email.clone() });
+                    set_token.set(session.token.clone());
+                    set_auth_msg.set(String::new());
+                    set_needs_details.set(!session.profile.profile_complete);
+                    load_account(session.token, m == AuthMode::Create);
+                    if m == AuthMode::Create {
+                        // Show what was just entered until the saved profile loads.
+                        set_adetails.set(d.clone());
+                    }
+                }
+                Err(err) => {
+                    if m == AuthMode::Create && !err.fields.is_empty() {
+                        set_detail_errs.set(err.fields.clone());
+                    }
+                    let msg = match (m, err.status, err.code.as_str()) {
+                        (_, 0, "unreachable") => UNREACHABLE.to_string(),
+                        (_, _, "bad_reply") => BAD_REPLY.to_string(),
+                        (AuthMode::Create, 400, "invalid_fields") => "Please fix the fields marked above.".to_string(),
+                        (AuthMode::Create, 409, _) if !err.message.is_empty() => err.message.clone(),
+                        (AuthMode::Create, 409, _) => "An account already exists for this email. Choose Sign in and use your password.".to_string(),
+                        (AuthMode::SignIn, 401, _) | (AuthMode::SignIn, 400, _) | (AuthMode::SignIn, 404, _) => {
+                            if err.code == "provider_only" && !err.message.is_empty() { err.message.clone() } else { "The email or password is incorrect.".to_string() }
+                        }
+                        (_, 429, _) => "Too many attempts. Please wait 15 minutes and try again.".to_string(),
+                        _ if !err.message.is_empty() && err.status < 500 => err.message.clone(),
+                        _ => "The intake service could not complete this request. Nothing was changed. Please try again later.".to_string(),
+                    };
+                    set_auth_msg.set(msg);
+                }
+            }
+            set_auth_busy.set(false);
+        });
+    };
+
+    // Starts Google or Apple sign-in. The step 1-3 answers are kept on the server, not in the URL.
+    let start_provider = move |provider: &'static str| {
+        if form_busy.get_untracked() {
+            return;
+        }
+        set_provider_busy.set(provider.to_string());
+        set_auth_msg.set(if provider == "google" { "Opening Google...".into() } else { "Opening Apple...".into() });
+        spawn_local(async move {
+            let bind = random_hex();
+            let Some(bind_hash) = sha256_hex(&bind).await else {
+                set_auth_msg.set("This browser cannot start that sign-in. Please use an email and password.".into());
+                set_provider_busy.set(String::new());
+                return;
+            };
+            let mut draft = details.get_untracked().to_json();
+            draft["legal_name"] = serde_json::json!(name.get_untracked().trim());
+            draft["email"] = serde_json::json!(if email.get_untracked().trim().is_empty() { acct_email.get_untracked().trim().to_string() } else { email.get_untracked().trim().to_string() });
+            let c = cats.get_untracked();
+            draft["categories"] = serde_json::json!(CATEGORIES.iter().zip(c.iter()).filter(|(_, on)| **on).map(|(cat, _)| cat.1).collect::<Vec<_>>());
+            if let Some(s) = session_store() {
+                let _ = s.set_item(BIND_KEY, &bind);
+            }
+            match api_auth_start(provider, &bind_hash, draft).await {
+                Ok(url) => {
+                    if let Some(w) = web_sys::window() {
+                        let _ = w.location().set_href(&url);
+                    }
+                }
+                Err(e) => {
+                    set_auth_msg.set(match (e.status, e.code.as_str()) {
+                        (0, "unreachable") => UNREACHABLE.to_string(),
+                        _ if !e.message.is_empty() && e.status < 500 => e.message,
+                        _ => "That sign-in option is not available right now. Please use an email and password.".to_string(),
+                    });
+                    set_provider_busy.set(String::new());
+                }
+            }
+        });
+    };
+
+    let on_files_chosen = move |ev: web_sys::Event| {
+        let input = event_target::<web_sys::HtmlInputElement>(&ev);
+        let chosen = files_from_input(&input);
+        input.set_value("");
+        let t = token.get_untracked();
+        if chosen.is_empty() || t.is_empty() || uploading.get_untracked() {
+            return;
+        }
+        set_uploading.set(true);
+        set_file_msg.set(String::new());
+        set_upload_results.set(Vec::new());
+        spawn_local(async move {
+            let mut results = Vec::new();
+            let mut uploaded_any = false;
+            let mut session_ended = false;
+            for file in chosen {
+                let fname = file.name();
+                let problem = if !has_allowed_extension(&fname) || !file_signature_ok(&file).await {
+                    Some("Not uploaded. Only PDF, JPG, and PNG files are accepted.".to_string())
+                } else if file.size() > MAX_UPLOAD_BYTES {
+                    Some(format!("Not uploaded. This file is too large ({}). Each file must be 10 MB or smaller.", format_size(file.size())))
+                } else if file.size() <= 0.0 {
+                    Some("Not uploaded. This file is empty.".to_string())
+                } else {
+                    None
+                };
+                if let Some(message) = problem {
+                    results.push(UploadResult { name: fname, ok: false, message });
+                    continue;
+                }
+                match api_upload(&t, &file).await {
+                    Ok(()) => {
+                        uploaded_any = true;
+                        results.push(UploadResult { name: fname, ok: true, message: "Uploaded.".into() });
+                    }
+                    Err(e) if e.is_auth() => {
+                        session_ended = true;
+                        break;
+                    }
+                    Err(e) => {
+                        let message = match (e.status, e.code.as_str()) {
+                            (0, "unreachable") => "Not uploaded. Could not reach the intake service.".to_string(),
+                            (_, "bad_reply") => "Not confirmed. The intake service sent an unexpected reply.".to_string(),
+                            (413, _) => "Not uploaded. This file is too large.".to_string(),
+                            (415, _) => "Not uploaded. Only PDF, JPG, and PNG files are accepted.".to_string(),
+                            // The worker's own message already says the file was not uploaded: show it once.
+                            (_, _) if e.message.starts_with("This file was not uploaded") => e.message.clone(),
+                            (_, _) if !e.message.is_empty() => format!("Not uploaded. {}", e.message),
+                            _ => format!("Not uploaded. The intake service refused the upload (HTTP {}).", e.status),
+                        };
+                        results.push(UploadResult { name: fname, ok: false, message });
+                    }
+                }
+            }
+            if session_ended {
+                set_uploading.set(false);
+                end_session(EXPIRED.to_string());
+                return;
+            }
+            let failed = results.iter().filter(|r| !r.ok).count();
+            let ok = results.len() - failed;
+            set_file_msg.set(match (ok, failed) {
+                (0, f) => format!("No files were uploaded. {f} could not be uploaded."),
+                (o, 0) => format!("{o} file(s) uploaded."),
+                (o, f) => format!("{o} file(s) uploaded. {f} could not be uploaded."),
+            });
+            set_upload_results.set(results);
+            set_uploading.set(false);
+            if uploaded_any {
+                set_submit_msg.set(String::new());
+                load_account(t, true);
+            }
+        });
+    };
+
+    let open_file = move |id: String, fname: String| {
+        let t = token.get_untracked();
+        if t.is_empty() || id.is_empty() || !opening.get_untracked().is_empty() {
+            return;
+        }
+        set_opening.set(id.clone());
+        set_file_msg.set(String::new());
+        spawn_local(async move {
+            match api_download(&t, &id).await {
+                Ok(blob) => open_blob(&blob, &fname),
+                Err(e) if e.is_auth() => end_session(EXPIRED.to_string()),
+                Err(e) if e.status == 404 => set_file_msg.set("That file could not be opened. It may have been removed.".into()),
+                Err(e) => set_file_msg.set(if e.message.is_empty() { "That file could not be opened. Please try again.".into() } else { e.message }),
+            }
+            set_opening.set(String::new());
+        });
+    };
+
+    // Saves details, wallet and categories without submitting. "finishing" is the finish-your-details screen.
+    let save_details = move |finishing: bool| {
+        let t = token.get_untracked();
+        if t.is_empty() || busy() || loading.get_untracked() {
+            return;
+        }
+        let d = adetails.get_untracked();
+        let w = wallet.get_untracked().trim().to_string();
+        let mut errs = validate_details(&d, true);
+        set_wallet_err.set(if finishing && w.is_empty() {
+            String::new()
+        } else if w.is_empty() || looks_like_xrpl_address(&w) {
+            String::new()
+        } else {
+            "Enter the XRP Ledger r-address you control.".into()
+        });
+        if finishing {
+            set_cats_err.set(if qualifies() { String::new() } else { "Check at least one category.".into() });
+            if !qualifies() && errs.is_empty() {
+                errs.push(("categories".into(), String::new()));
+            }
+        }
+        set_adetail_errs.set(errs.clone());
+        if !errs.is_empty() || !wallet_err.get_untracked().is_empty() {
+            set_save_msg.set("Please fix the fields marked above. Nothing was saved.".into());
+            if let Some((k, _)) = errs.iter().find(|(k, _)| k != "categories") {
+                focus_id(&format!("a-{}", k.replace('_', "-")));
+            }
+            return;
+        }
+        set_saving.set(true);
+        set_save_msg.set("Saving...".into());
+        spawn_local(async move {
+            match api_save_profile(&t, &d, &w, &chosen_categories()).await {
+                Ok(data) => {
+                    let complete = data.profile.profile_complete;
+                    apply_account(data, true);
+                    if finishing && !complete {
+                        set_needs_details.set(true);
+                        set_save_msg.set("Saved, but some required details are still missing. Please check the fields above.".into());
+                    } else {
+                        set_save_msg.set("Your details are saved.".into());
+                        if finishing {
+                            set_submit_msg.set(String::new());
+                        }
+                    }
+                }
+                Err(e) if e.is_auth() => end_session(EXPIRED.to_string()),
+                Err(e) => {
+                    if !e.fields.is_empty() {
+                        set_adetail_errs.set(e.fields.clone());
+                    }
+                    set_save_msg.set(match (e.status, e.code.as_str()) {
+                        (0, "unreachable") => "Could not reach the intake service. Your details were not saved.".to_string(),
+                        (_, "bad_reply") => "The intake service did not confirm that your details were saved. Please try again.".to_string(),
+                        _ if !e.message.is_empty() => format!("Not saved. {}", e.message),
+                        _ => format!("Not saved. The intake service refused the change (HTTP {}).", e.status),
+                    });
+                }
+            }
+            set_saving.set(false);
+        });
+    };
+
+    let submit_review = move |_| {
+        let t = token.get_untracked();
+        if t.is_empty() || busy() || loading.get_untracked() {
+            return;
+        }
+        let d = adetails.get_untracked();
+        let w = wallet.get_untracked().trim().to_string();
+        let errs = validate_details(&d, true);
+        set_wallet_err.set(if looks_like_xrpl_address(&w) { String::new() } else { "Enter the XRP Ledger r-address you control.".into() });
+        set_cats_err.set(if qualifies() { String::new() } else { "Check at least one category.".into() });
+        set_adetail_errs.set(errs.clone());
+        if !errs.is_empty() || !looks_like_xrpl_address(&w) || !qualifies() {
+            set_submit_msg.set("Please fix the fields marked above before submitting.".into());
+            return;
+        }
+        if files.get_untracked().is_empty() {
+            set_submit_msg.set("Upload at least one proof document before you submit for review.".into());
+            return;
+        }
+        let cats_str = chosen_categories();
+        set_submitting.set(true);
+        set_submit_msg.set("Submitting...".into());
+        spawn_local(async move {
+            match api_submit(&t, &d, &w, &cats_str).await {
+                Ok((data, already)) => {
+                    apply_account(data, true);
+                    set_submit_msg.set(if already { "Your packet is already submitted for review. Nothing new has changed since then.".into() } else { String::new() });
+                    set_save_msg.set(String::new());
+                    load_account(t, true);
+                }
+                Err(e) if e.is_auth() => end_session(EXPIRED.to_string()),
+                Err(e) if e.status == 409 && e.code == "submit_in_progress" => {
+                    // Another click is still being processed. Check the account and show its real state, calmly.
+                    match api_files(&t).await {
+                        Ok(data) => {
+                            let done = data.profile.status == "submitted" && !data.has_unsubmitted_changes;
+                            apply_account(data, true);
+                            set_submit_msg.set(if done { "Your packet is submitted for review.".into() } else { "Your submission is still being processed. Please wait a moment, then check this page again.".into() });
+                        }
+                        Err(e2) if e2.is_auth() => end_session(EXPIRED.to_string()),
+                        Err(_) => set_submit_msg.set("Your submission is still being processed. Please wait a moment, then check this page again.".into()),
+                    }
+                }
+                Err(e) => {
+                    if !e.fields.is_empty() {
+                        set_adetail_errs.set(e.fields.clone());
+                    }
+                    set_submit_msg.set(match (e.status, e.code.as_str()) {
+                        (0, "unreachable") => "Could not reach the intake service. Your package was not submitted for review.".to_string(),
+                        (_, "bad_reply") => "The intake service did not confirm the submission. Please try again later.".to_string(),
+                        _ if !e.message.is_empty() => format!("Not submitted. {}", e.message),
+                        _ => format!("Not submitted. The intake service refused the submission (HTTP {}).", e.status),
+                    })
+                }
+            }
+            set_submitting.set(false);
+        });
+    };
+
+    let sign_out = move |_| {
+        let t = token.get_untracked();
+        if t.is_empty() || signing_out.get_untracked() {
+            return;
+        }
+        set_signing_out.set(true);
+        spawn_local(async move {
+            let result = api_logout(&t).await;
+            set_signing_out.set(false);
+            match result {
+                Ok(()) => end_session("You are signed out.".into()),
+                Err(e) if e.is_auth() => end_session("You are signed out.".into()),
+                Err(_) => end_session("You are signed out on this device.".into()),
+            }
+        });
+    };
+
+    let step_class = move |n: u8| step.get() == n || (n == 3 && signed_in());
+    let submit_done = move || submitted.get() && !has_unsubmitted.get();
+
+    let provider_buttons = move || view! {
+        <Show when=any_provider>
+            <div class="provider-block">
+                <div class="or-divider" role="separator"><span>"or"</span></div>
+                <div class="provider-buttons">
+                    <Show when=move || providers.get().0>
+                        <button class="provider-btn google-btn" type="button" disabled=move || form_busy.get() on:click=move |_| start_provider("google")>
+                            <span class="g-logo" aria-hidden="true">
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="20" height="20">
+                                    <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+                                    <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+                                    <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+                                    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+                                </svg>
+                            </span>
+                            <span>{move || if provider_busy.get() == "google" { "Opening Google..." } else { "Continue with Google" }}</span>
+                        </button>
+                    </Show>
+                    <Show when=move || providers.get().1>
+                        <button class="provider-btn apple-btn" type="button" disabled=move || form_busy.get() on:click=move |_| start_provider("apple")>
+                            <span class="apple-logo" aria-hidden="true">
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+                                    <path d="M16.37 12.63c-.03-2.6 2.12-3.85 2.22-3.91-1.21-1.77-3.09-2.01-3.76-2.04-1.6-.16-3.12.94-3.93.94-.81 0-2.06-.92-3.39-.89-1.74.03-3.35 1.01-4.25 2.57-1.81 3.14-.46 7.79 1.3 10.34.86 1.25 1.89 2.65 3.24 2.6 1.3-.05 1.79-.84 3.36-.84 1.57 0 2.01.84 3.39.81 1.4-.02 2.29-1.27 3.14-2.53.99-1.45 1.4-2.85 1.42-2.92-.03-.01-2.72-1.04-2.74-4.13zM13.8 5.03c.72-.87 1.2-2.08 1.07-3.28-1.03.04-2.28.69-3.02 1.55-.66.77-1.24 2-1.09 3.18 1.15.09 2.32-.58 3.04-1.45z"/>
+                                </svg>
+                            </span>
+                            <span>{move || if provider_busy.get() == "apple" { "Opening Apple..." } else { "Continue with Apple" }}</span>
+                        </button>
+                    </Show>
+                </div>
+            </div>
+        </Show>
+    };
+
     view! {
-        <section class="card elig" class:locked=!ELIGIBILITY_OPEN>
+        <section class="card elig intake" class:locked=!ELIGIBILITY_OPEN>
             <div class="elig-lock" aria-hidden=ELIGIBILITY_OPEN.to_string()>
                 <h2>"Eligibility"</h2>
                 <div class="badge">"Sale date to be determined."</div>
@@ -954,259 +2421,267 @@ fn Portal() -> impl IntoView {
                 <div class="badge">"Sale date to be determined."</div>
                 <p class="doc-change-notice" role="note">"Sale date has not been determined. The site will be updated at least 24 hours before the sale date. Submit the form if you want an email when the date is set."</p>
             </Show>
-            <div class="steps">
-                <span class="step" class:on=move || step.get()==1>"1  Identify"</span>
-                <span class="step" class:on=move || step.get()==2>"2  Qualify"</span>
-                <span class="step" class:on=move || step.get()==3>"3  Submit Proof"</span>
-            </div>
-            <p>"Step 3 sends your details and proof documents to the Company. This does not verify you, and it does not buy SST."</p>
+            <ol class="steps" aria-label="Eligibility steps">
+                <li class="step" class:on=move || step_class(1) aria-current=move || (step.get()==1 && !signed_in()).then_some("step")>"1  Identify"</li>
+                <li class="step" class:on=move || step_class(2) aria-current=move || (step.get()==2 && !signed_in()).then_some("step")>"2  Qualify"</li>
+                <li class="step" class:on=move || step_class(3) aria-current=move || (step.get()==3 || signed_in()).then_some("step")>"3  Create Account"</li>
+            </ol>
+            <p>"Step 3 is where you create an account or sign in. Then you upload your proof documents and submit them for review. This does not verify you, and it does not buy SST."</p>
 
-            <Show when=move || step.get()==1>
+            <Show when=move || step.get()==1 && !signed_in()>
+                <form novalidate on:submit=move |ev| { ev.prevent_default(); next_from_1(()); }>
                 <div class="form-grid">
-                    <div><label for="p-name">"Legal name"</label><input id="p-name" type="text" /></div>
-                    <div><label for="p-email">"Email"</label><input id="p-email" type="email" /></div>
-                    <div><label for="p-state">"State of residence"</label><input id="p-state" type="text" /></div>
+                    <div>
+                        <label for="p-name">"Legal name"</label>
+                        <input id="p-name" type="text" autocomplete="name" prop:value=move || name.get() on:input=move |ev| { set_name.set(event_target_value(&ev)); set_name_err.set(String::new()); } aria-invalid=move || (!name_err.get().is_empty()).to_string() aria-describedby="p-name-err" />
+                        <p class="field-error" id="p-name-err">{move || name_err.get()}</p>
+                    </div>
+                    <div>
+                        <label for="p-email">"Email"</label>
+                        <input id="p-email" type="email" autocomplete="email" prop:value=move || email.get() on:input=move |ev| { set_email.set(event_target_value(&ev)); set_email_err.set(String::new()); } aria-invalid=move || (!email_err.get().is_empty()).to_string() aria-describedby="p-email-err" />
+                        <p class="field-error" id="p-email-err">{move || email_err.get()}</p>
+                    </div>
+                    <div>
+                        <label for="p-state">"State of residence"</label>
+                        <input id="p-state" type="text" autocomplete="address-level1" prop:value=move || state.get() on:input=move |ev| { set_state.set(event_target_value(&ev)); set_state_err.set(String::new()); } aria-invalid=move || (!state_err.get().is_empty()).to_string() aria-describedby="p-state-err" />
+                        <p class="field-error" id="p-state-err">{move || state_err.get()}</p>
+                    </div>
                 </div>
-                <div class="row" style="margin-top:16px;"><button class="btn" on:click=move |_| set_step.set(2)>"Continue"</button></div>
+                <div class="row" style="margin-top:8px;">
+                    <button class="btn" type="submit">"Continue"</button>
+                </div>
+                </form>
+                <p class="note signin-link">"Already have an account? " <button class="linkbtn" type="button" on:click=go_sign_in>"Sign in"</button></p>
             </Show>
 
-            <Show when=move || step.get()==2>
+            <Show when=move || step.get()==2 && !signed_in()>
+                <form novalidate on:submit=move |ev| { ev.prevent_default(); next_from_2(()); }>
                 <p>"Check every category that applies. One is enough to continue. None of these is proof."</p>
-                <label class="check"><input type="checkbox" on:change=move |ev| set_income.set(event_target_checked(&ev)) />"Individual income over $200,000 in each of the two most recent years, and I expect the same this year."</label>
-                <label class="check"><input type="checkbox" on:change=move |ev| set_joint.set(event_target_checked(&ev)) />"Joint income with my spouse over $300,000 in each of the two most recent years, and we expect the same this year."</label>
-                <label class="check"><input type="checkbox" on:change=move |ev| set_worth.set(event_target_checked(&ev)) />"Net worth over $1,000,000, alone or with my spouse, not counting my primary residence."</label>
-                <label class="check"><input type="checkbox" on:change=move |ev| set_license.set(event_target_checked(&ev)) />"I hold a Series 7, Series 65, or Series 82 license in good standing."</label>
-                <label class="check"><input type="checkbox" on:change=move |ev| set_entity.set(event_target_checked(&ev)) />"I am signing for an entity with at least $5,000,000 in assets that was not formed to buy these tokens, or every equity owner is accredited."</label>
+                <fieldset class="cats" aria-describedby="p-cats-err">
+                    <legend class="sr-only">"Accredited investor categories"</legend>
+                    {CATEGORIES.iter().enumerate().map(|(i, cat)| {
+                        let text = cat.2;
+                        view! {
+                            <label class="check"><input type="checkbox" prop:checked=move || cats.get()[i] on:change=move |ev| { let on = event_target_checked(&ev); set_cats.update(|c| c[i] = on); set_cats_err.set(String::new()); } />{text}</label>
+                        }
+                    }).collect_view()}
+                </fieldset>
+                <p class="field-error" id="p-cats-err" role="alert">{move || cats_err.get()}</p>
                 <div class="row">
-                    <button class="btn" on:click=move |_| set_step.set(1)>"Back"</button>
-                    <button class="btn" on:click=move |_| { if qualifies() { set_step.set(3); } }>"See if I can continue"</button>
+                    <button class="btn" type="button" on:click=move |_| set_step.set(1)>"Back"</button>
+                    <button class="btn" type="submit">"See if I can continue"</button>
                 </div>
-                <Show when=move || !qualifies()>
+                <Show when=move || !qualifies() && cats_err.get().is_empty()>
                     <p class="note">"Check a category to continue. If none applies, this offering is not open to you."</p>
                 </Show>
+                </form>
             </Show>
 
-            <Show when=move || step.get()==3>
-                <div class="result">"You may meet a Rule 501(a) category. That is not verification. Attach the matching proof below. The memorandum is still not available from this page."</div>
-                <p>"Send IRS forms, statements dated within three months, license proof, entity evidence, or a third-party letter. Do not put a Social Security number in the form."</p>
-                <label for="p-wallet">"XRP Ledger wallet you control (r-address). Not an exchange. Not a DEX."</label>
-                <input id="p-wallet" type="text" placeholder="r... on the XRP Ledger" />
-                <label for="p-files">"Proof documents (PDF, JPG, or PNG)"</label>
-                <input id="p-files" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" />
-                <div class="row" style="margin-top:16px;">
-                    <button class="btn" on:click=move |_| set_step.set(2)>"Back"</button>
-                    <button class="btn" disabled=move || sending.get() || sent.get() on:click=submit>
-                        {move || if sent.get() { "Submitted" } else if sending.get() { "Sending..." } else { "Submit accredited investor file" }}
+            <Show when=move || returning.get() && !signed_in()>
+                <p class="toast" role="status" aria-live="polite">"Finishing sign-in..."</p>
+            </Show>
+
+            <Show when=move || step.get()==3 && !signed_in() && !returning.get()>
+                <div class="row auth-tabs" role="group" aria-label="Create account or sign in">
+                    <button class="btn" type="button" class:on=move || mode.get()==AuthMode::Create aria-pressed=move || (mode.get()==AuthMode::Create).to_string() disabled=move || form_busy.get() on:click=move |_| { set_mode.set(AuthMode::Create); set_auth_msg.set(String::new()); set_pw_err.set(String::new()); set_password.set(String::new()); set_password2.set(String::new()); set_pw2_err.set(String::new()); }>"Create account"</button>
+                    <button class="btn" type="button" class:on=move || mode.get()==AuthMode::SignIn aria-pressed=move || (mode.get()==AuthMode::SignIn).to_string() disabled=move || form_busy.get() on:click=move |_| { set_mode.set(AuthMode::SignIn); set_auth_msg.set(String::new()); set_pw_err.set(String::new()); set_password.set(String::new()); set_password2.set(String::new()); set_pw2_err.set(String::new()); }>"Sign in"</button>
+                </div>
+                <Show when=move || mode.get()==AuthMode::Create>
+                    <p>"Enter your basic information and choose a password. After that you can upload proof documents over more than one visit and submit them for review when you are ready."</p>
+                </Show>
+                <Show when=move || mode.get()==AuthMode::SignIn>
+                    <p>"Sign in with your email and password to see your account and uploaded documents."</p>
+                </Show>
+                <form class="auth-form" novalidate on:submit=move |ev| { ev.prevent_default(); do_auth(()); }>
+                <Show when=move || mode.get()==AuthMode::Create>
+                    <DetailsFields prefix="p-" details set_details errors=detail_errs set_errors=set_detail_errs disabled=form_busy />
+                </Show>
+                <div class="form-grid auth-stack">
+                    <div class="field">
+                        <label for="p-acct-email">"Email"</label>
+                        <input id="p-acct-email" type="email" autocomplete=move || if mode.get()==AuthMode::Create { "email" } else { "username" } prop:value=move || acct_email.get() on:input=move |ev| { set_acct_email.set(event_target_value(&ev)); set_acct_email_err.set(String::new()); } aria-invalid=move || (!acct_email_err.get().is_empty()).to_string() aria-describedby="p-acct-email-err" />
+                        <p class="field-error" id="p-acct-email-err">{move || acct_email_err.get()}</p>
+                    </div>
+                    <div class="field">
+                        <label for="p-password">{move || if mode.get()==AuthMode::Create { "Password (you choose, 8+ characters)" } else { "Password" }}</label>
+                        <input id="p-password" type="password" autocomplete=move || if mode.get()==AuthMode::Create { "new-password" } else { "current-password" } prop:value=move || password.get() on:input=move |ev| { set_password.set(event_target_value(&ev)); set_pw_err.set(String::new()); if password2.get_untracked() == password.get_untracked() { set_pw2_err.set(String::new()); } } aria-invalid=move || (!pw_err.get().is_empty()).to_string() aria-describedby="p-password-err" />
+                        <p class="field-error" id="p-password-err">{move || pw_err.get()}</p>
+                    </div>
+                    <Show when=move || mode.get()==AuthMode::Create>
+                        <div class="field">
+                            <label for="p-password2">"Re-enter password"</label>
+                            <input id="p-password2" type="password" autocomplete="new-password" prop:value=move || password2.get() on:input=move |ev| { set_password2.set(event_target_value(&ev)); if password2.get_untracked() == password.get_untracked() { set_pw2_err.set(String::new()); } } aria-invalid=move || (!pw2_err.get().is_empty()).to_string() aria-describedby="p-password2-err" />
+                            <p class="field-error" id="p-password2-err">{move || pw2_err.get()}</p>
+                        </div>
+                    </Show>
+                </div>
+                <div class="row" style="margin-top:8px;">
+                    <Show when=move || mode.get()==AuthMode::Create>
+                        <button class="btn" type="button" disabled=move || form_busy.get() on:click=move |_| set_step.set(2)>"Back"</button>
+                    </Show>
+                    <button class="btn" type="submit" disabled=move || form_busy.get()>
+                        {move || if auth_busy.get() { "Please wait..." } else if mode.get()==AuthMode::Create { "Create account" } else { "Sign in" }}
                     </button>
                 </div>
-                <p class="toast" role="status">{move || status.get()}</p>
+                </form>
+                {provider_buttons()}
+                <p class="toast" role="status" aria-live="polite">{move || auth_msg.get()}</p>
+            </Show>
+
+            <Show when=show_details>
+                <div class="account finish-details">
+                <div class="row account-head">
+                    <p class="account-who">"Signed in as " <b>{move || account_email.get()}</b></p>
+                    <button class="btn" type="button" disabled=move || busy() on:click=sign_out>{move || if signing_out.get() { "Signing out..." } else { "Sign out" }}</button>
+                </div>
+                <h3 class="account-sub">"Finish your details"</h3>
+                <p>"Before you upload documents, please complete your basic information. Required fields must be filled in. After this you can upload proof documents and submit them for review."</p>
+                <form novalidate on:submit=move |ev| { ev.prevent_default(); save_details(true); }>
+                <DetailsFields prefix="a-" details=adetails set_details=set_adetails errors=adetail_errs set_errors=set_adetail_errs disabled=acct_form_busy />
+                <Show when=move || !qualifies()>
+                    <fieldset class="cats" aria-describedby="a-cats-err">
+                        <legend>"How you qualify"</legend>
+                        {CATEGORIES.iter().enumerate().map(|(i, cat)| {
+                            let text = cat.2;
+                            view! {
+                                <label class="check"><input type="checkbox" prop:checked=move || cats.get()[i] on:change=move |ev| { let on = event_target_checked(&ev); set_cats.update(|c| c[i] = on); set_cats_err.set(String::new()); } />{text}</label>
+                            }
+                        }).collect_view()}
+                    </fieldset>
+                    <p class="field-error" id="a-cats-err" role="alert">{move || cats_err.get()}</p>
+                </Show>
+                <label for="a-wallet">"XRP Ledger wallet you control (r-address). Not an exchange. Not a DEX."</label>
+                <input id="a-wallet" type="text" autocomplete="off" spellcheck="false" placeholder="r... on the XRP Ledger" prop:value=move || wallet.get() on:input=move |ev| { set_wallet.set(event_target_value(&ev)); set_wallet_err.set(String::new()); } disabled=move || acct_form_busy.get() aria-invalid=move || (!wallet_err.get().is_empty()).to_string() aria-describedby="a-wallet-hint a-wallet-err" />
+                <p class="note" id="a-wallet-hint">"Optional for now. You can add it later from your account, but it is needed before you submit for review."</p>
+                <p class="field-error" id="a-wallet-err">{move || wallet_err.get()}</p>
+                <div class="row" style="margin-top:8px;">
+                    <button class="btn" type="submit" disabled=move || busy()>{move || if saving.get() { "Saving..." } else { "Save and continue" }}</button>
+                </div>
+                </form>
+                <p class="toast" role="status" aria-live="polite">{move || save_msg.get()}</p>
+                </div>
+            </Show>
+
+            <Show when=show_account>
+                <div class="account">
+                <div class="row account-head">
+                    <p class="account-who">"Signed in as " <b>{move || account_email.get()}</b></p>
+                    <button class="btn" type="button" disabled=move || busy() on:click=sign_out>{move || if signing_out.get() { "Signing out..." } else { "Sign out" }}</button>
+                </div>
+
+                <Show when=move || submitted.get()>
+                    <div class="result submitted" role="status">
+                        <b>"Submitted for review"</b>
+                        {move || { let d = format_date(&submitted_at.get()); if d.is_empty() { ".".to_string() } else { format!(" on {d}.") } }}
+                        {move || if submission_count.get() > 1 {
+                            let d = format_date(&last_submitted_at.get());
+                            if d.is_empty() { String::new() } else { format!(" Last submitted on {d}.") }
+                        } else { String::new() }}
+                        " The Company reviews the documents. Submitting does not verify you, authorize a wallet, or accept a subscription. You can still upload more documents and submit again."
+                    </div>
+                </Show>
+                <Show when=move || submitted.get() && has_unsubmitted.get()>
+                    <div class="result unsubmitted-notice" role="status">
+                        {move || {
+                            let mut parts = Vec::new();
+                            let n = unsubmitted_files.get();
+                            if n == 1 { parts.push("1 newly added file has".to_string()); }
+                            else if n > 1 { parts.push(format!("{n} newly added files have")); }
+                            if details_changed.get() { parts.push(if parts.is_empty() { "Your saved details have".to_string() } else { "and your saved details have".to_string() }); }
+                            format!("{} not been submitted yet. Click Submit for Review to send {} to the Company.", parts.join(" "), if n > 0 { "them" } else { "the change" })
+                        }}
+                    </div>
+                </Show>
+                <Show when=move || !submitted.get()>
+                    <div class="result">"You may meet a Rule 501(a) category. That is not verification. Attach the matching proof below. The memorandum is still not available from this page."</div>
+                </Show>
+                <p>"Send IRS forms, statements dated within three months, license proof, entity evidence, or a third-party letter. Do not put a Social Security number in the form."</p>
+
+                <h3 class="account-sub">"Your details"</h3>
+                <DetailsFields prefix="a-" details=adetails set_details=set_adetails errors=adetail_errs set_errors=set_adetail_errs disabled=acct_form_busy />
+                <label for="p-wallet">"XRP Ledger wallet you control (r-address). Not an exchange. Not a DEX."</label>
+                <input id="p-wallet" type="text" autocomplete="off" spellcheck="false" placeholder="r... on the XRP Ledger" prop:value=move || wallet.get() on:input=move |ev| { set_wallet.set(event_target_value(&ev)); set_wallet_err.set(String::new()); } aria-invalid=move || (!wallet_err.get().is_empty()).to_string() aria-describedby="p-wallet-err" />
+                <p class="field-error" id="p-wallet-err">{move || wallet_err.get()}</p>
+                <fieldset class="cats" aria-describedby="a-cats-err">
+                    <legend>"How you qualify"</legend>
+                    {CATEGORIES.iter().enumerate().map(|(i, cat)| {
+                        let text = cat.2;
+                        view! {
+                            <label class="check"><input type="checkbox" prop:checked=move || cats.get()[i] on:change=move |ev| { let on = event_target_checked(&ev); set_cats.update(|c| c[i] = on); set_cats_err.set(String::new()); } />{text}</label>
+                        }
+                    }).collect_view()}
+                </fieldset>
+                <p class="field-error" id="a-cats-err">{move || cats_err.get()}</p>
+                <div class="row" style="margin-top:8px;">
+                    <button class="btn" type="button" disabled=move || busy() || loading.get() on:click=move |_| save_details(false)>{move || if saving.get() { "Saving..." } else { "Save details" }}</button>
+                </div>
+                <p class="toast" role="status" aria-live="polite">{move || save_msg.get()}</p>
+
+                <h3 class="account-sub">"Your documents"</h3>
+                <label for="p-files">"Proof documents (PDF, JPG, or PNG)"</label>
+                <input id="p-files" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" disabled=move || busy() on:change=on_files_chosen />
+                <p class="note">"Each file must be 10 MB or smaller. Files are saved to your account, so you can add more on another visit."</p>
+                <Show when=move || uploading.get()>
+                    <p class="toast" role="status">"Uploading..."</p>
+                </Show>
+                <ul class="upload-results" aria-live="polite">
+                    {move || upload_results.get().into_iter().map(|r| {
+                        let class = if r.ok { "upload-ok" } else { "upload-bad" };
+                        view! { <li class=class><span class="fname">{r.name}</span>" — "{r.message}</li> }
+                    }).collect_view()}
+                </ul>
+
+                <h4 class="account-sub">"Files you have uploaded"</h4>
+                <Show when=move || loading.get()>
+                    <p class="note" role="status">"Loading your files..."</p>
+                </Show>
+                <Show when=move || !files_error.get().is_empty()>
+                    <p class="field-error" role="alert">{move || files_error.get()}</p>
+                    <button class="btn" type="button" disabled=move || loading.get() on:click=move |_| load_account(token.get_untracked(), true)>"Try again"</button>
+                </Show>
+                <Show when=move || files_loaded.get() && files.get().is_empty() && files_error.get().is_empty()>
+                    <p class="note empty-state">"No documents uploaded yet. Choose a PDF, JPG, or PNG above to add your first proof document."</p>
+                </Show>
+                <ul class="file-list">
+                    {move || files.get().into_iter().map(|f| {
+                        let id = f.id.clone();
+                        let fname = f.name.clone();
+                        let id_for_busy = StoredValue::new(f.id.clone());
+                        let mut meta = Vec::new();
+                        if let Some(size) = f.size { meta.push(format_size(size)); }
+                        if !f.uploaded_at.is_empty() { meta.push(format!("Uploaded {}", format_date(&f.uploaded_at))); }
+                        if submitted.get() { meta.push(if f.submitted { "Submitted".to_string() } else { "Not submitted yet".to_string() }); }
+                        let meta = meta.join(" · ");
+                        let can_open = !f.id.is_empty();
+                        view! {
+                            <li class="file-row">
+                                <div class="file-info">
+                                    <span class="fname">{f.name}</span>
+                                    <span class="file-meta">{meta}</span>
+                                </div>
+                                <Show when=move || can_open>
+                                    <button class="btn" type="button" disabled=move || busy() aria-label=format!("Open {}", fname) on:click={
+                                        let id = id.clone();
+                                        let fname = fname.clone();
+                                        move |_| open_file(id.clone(), fname.clone())
+                                    }>{move || if opening.get() == id_for_busy.get_value() { "Opening..." } else { "Open" }}</button>
+                                </Show>
+                            </li>
+                        }
+                    }).collect_view()}
+                </ul>
+                <p class="toast" role="status" aria-live="polite">{move || file_msg.get()}</p>
+
+                <div class="row" style="margin-top:16px;">
+                    <button class="btn" type="button" disabled=move || busy() || loading.get() || submit_done() on:click=submit_review>
+                        {move || if submit_done() { "Submitted" } else if submitting.get() { "Submitting..." } else { "Submit for Review" }}
+                    </button>
+                </div>
+                <p class="toast" role="status" aria-live="polite">{move || submit_msg.get()}</p>
                 <p class="note">"This sends your details and documents to the Company. Sending them does not authorize a wallet and does not accept a subscription."</p>
+                </div>
             </Show>
             </div>
-        </section>
-    }
-}
-
-
-const PORTAL_WORKER: &str = "https://sst-intake.supplyshocktreas.workers.dev";
-
-#[component]
-fn InvestorPortal() -> impl IntoView {
-    let (email, set_email) = signal(String::new());
-    let (password, set_password) = signal(String::new());
-    let (token, set_token) = signal(String::new());
-    let (status, set_status) = signal(String::new());
-    let (files, set_files) = signal(Vec::<String>::new());
-    let (busy, set_busy) = signal(false);
-    let (mode, set_mode) = signal("login".to_string());
-    let (categories, set_categories) = signal(String::new());
-
-    Effect::new(move |_| {
-        if let Some(w) = web_sys::window() {
-            if let Ok(Some(s)) = w.local_storage() {
-                if let Ok(Some(t)) = s.get_item("sst_token") {
-                    set_token.set(t);
-                }
-            }
-        }
-    });
-
-    let save_token = move |t: String| {
-        set_token.set(t.clone());
-        if let Some(w) = web_sys::window() {
-            if let Ok(Some(s)) = w.local_storage() {
-                let _ = s.set_item("sst_token", &t);
-            }
-        }
-    };
-
-    let clear_token = move || {
-        set_token.set(String::new());
-        if let Some(w) = web_sys::window() {
-            if let Ok(Some(s)) = w.local_storage() {
-                let _ = s.remove_item("sst_token");
-            }
-        }
-    };
-
-    let do_auth = move |endpoint: &str| {
-        let em = email.get().trim().to_string();
-        let pw = password.get();
-        if em.is_empty() || pw.len() < 8 {
-            set_status.set("Email and password (8+ characters) required.".to_string());
-            return;
-        }
-        set_busy.set(true);
-        set_status.set("Working...".to_string());
-        let ep = endpoint.to_string();
-        spawn_local(async move {
-            let body = format!(r#"{{"email":"{}","password":"{}"}}"#, em, pw);
-            let req = gloo_net::http::Request::post(&format!("{PORTAL_WORKER}/{ep}"))
-                .header("Content-Type", "application/json")
-                .body(body);
-            match req {
-                Ok(r) => match r.send().await {
-                    Ok(resp) => {
-                        if resp.ok() {
-                            if let Ok(txt) = resp.text().await {
-                                if let Some(start) = txt.find("\"token\":\"") {
-                                    let rest = &txt[start + 9..];
-                                    if let Some(end) = rest.find('"') {
-                                        save_token(rest[..end].to_string());
-                                        set_status.set("Logged in.".to_string());
-                                    }
-                                } else {
-                                    set_status.set("Account created. Log in now.".to_string());
-                                    set_mode.set("login".to_string());
-                                }
-                            }
-                        } else {
-                            set_status.set("Failed. Check email/password.".to_string());
-                        }
-                    }
-                    Err(_) => set_status.set("Network error.".to_string()),
-                },
-                Err(_) => set_status.set("Request failed.".to_string()),
-            }
-            set_busy.set(false);
-        });
-    };
-
-    let load_files = move || {
-        let t = token.get();
-        if t.is_empty() { return; }
-        spawn_local(async move {
-            let req = gloo_net::http::Request::get(&format!("{PORTAL_WORKER}/files"))
-                .header("Authorization", &format!("Bearer {t}"));
-            if let Ok(resp) = req.send().await {
-                if resp.ok() {
-                    if let Ok(txt) = resp.text().await {
-                        let mut names = Vec::new();
-                        let mut rest = txt.as_str();
-                        while let Some(pos) = rest.find("\"name\":\"") {
-                            let after = &rest[pos + 8..];
-                            if let Some(end) = after.find('"') {
-                                names.push(after[..end].to_string());
-                                rest = &after[end..];
-                            } else { break; }
-                        }
-                        set_files.set(names);
-                    }
-                }
-            }
-        });
-    };
-
-    let upload = move |ev: web_sys::Event| {
-        let t = token.get();
-        if t.is_empty() { return; }
-        let input = event_target::<web_sys::HtmlInputElement>(&ev);
-        let Some(list) = input.files() else { return; };
-        if list.length() == 0 { return; }
-        set_busy.set(true);
-        set_status.set("Uploading...".to_string());
-        let t = t.clone();
-        spawn_local(async move {
-            for i in 0..list.length() {
-                if let Some(file) = list.get(i) {
-                    if let Ok(form) = web_sys::FormData::new() {
-                        let _ = form.append_with_blob("file", &file);
-                        let req = gloo_net::http::Request::post(&format!("{PORTAL_WORKER}/upload"))
-                            .header("Authorization", &format!("Bearer {t}"))
-                            .body(form);
-                        if let Ok(r) = req { let _ = r.send().await; }
-                    }
-                }
-            }
-            set_status.set("Upload done.".to_string());
-            set_busy.set(false);
-            load_files();
-        });
-    };
-
-    let submit_review = move |_| {
-        let t = token.get();
-        if t.is_empty() { return; }
-        let cats = categories.get();
-        set_busy.set(true);
-        set_status.set("Submitting...".to_string());
-        spawn_local(async move {
-            let body = format!(r#"{{"categories":"{}"}}"#, cats);
-            let req = gloo_net::http::Request::post(&format!("{PORTAL_WORKER}/submit"))
-                .header("Content-Type", "application/json")
-                .header("Authorization", &format!("Bearer {t}"))
-                .body(body);
-            if let Ok(r) = req {
-                if let Ok(resp) = r.send().await {
-                    set_status.set(if resp.ok() { "Submitted for review.".to_string() } else { "Submit failed.".to_string() });
-                }
-            }
-            set_busy.set(false);
-        });
-    };
-
-    view! {
-        <section class="card">
-            <h2>"Investor Portal"</h2>
-            <p>"Create a password, upload documents over time, then submit for review when ready. Files go to the Company. This does not verify you or buy SST."</p>
-
-            <Show when=move || token.get().is_empty()>
-                <div class="row" style="margin:12px 0;">
-                    <button class="btn" on:click=move |_| set_mode.set("login".to_string())>"Log in"</button>
-                    <button class="btn" on:click=move |_| set_mode.set("register".to_string())>"Create password"</button>
-                </div>
-                <label>"Email"</label>
-                <input type="email" prop:value=move || email.get() on:input=move |ev| set_email.set(event_target_value(&ev)) />
-                <label>"Password (you choose, 8+ characters)"</label>
-                <input type="password" prop:value=move || password.get() on:input=move |ev| set_password.set(event_target_value(&ev)) />
-                <div class="row" style="margin-top:14px;">
-                    <button class="btn" disabled=move || busy.get() on:click=move |_| {
-                        if mode.get() == "register" { do_auth("register"); } else { do_auth("login"); }
-                    }>
-                        {move || if busy.get() { "Please wait..." } else if mode.get() == "register" { "Create account" } else { "Log in" }}
-                    </button>
-                </div>
-            </Show>
-
-            <Show when=move || !token.get().is_empty()>
-                <p>"Logged in. Add the category you claim and upload supporting documents (tax returns, statements, licenses, entity docs, third-party letter, etc.)."</p>
-                <label>"Categories"</label>
-                <input type="text" prop:value=move || categories.get() on:input=move |ev| set_categories.set(event_target_value(&ev)) />
-                <label style="margin-top:12px;">"Upload documents"</label>
-                <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png" on:change=upload />
-                <div class="row" style="margin-top:12px;">
-                    <button class="btn" on:click=move |_| load_files()>"Refresh files"</button>
-                    <button class="btn" disabled=move || busy.get() on:click=submit_review>"Submit for review"</button>
-                    <button class="btn" on:click=move |_| clear_token()>"Log out"</button>
-                </div>
-                <h3>"Your files"</h3>
-                <ul>
-                    {move || files.get().into_iter().map(|n| view! { <li class="mono">{n}</li> }).collect_view()}
-                </ul>
-            </Show>
-
-            <p class="toast" role="status">{move || status.get()}</p>
-            <p class="note">"Uploading does not verify accredited status and does not purchase SST. The Company reviews the documents."</p>
         </section>
     }
 }
@@ -1244,10 +2719,6 @@ fn App() -> impl IntoView {
 
             <Show when=move || page.get() == "contact">
                 <ContactPage />
-            </Show>
-
-            <Show when=move || page.get() == "portal">
-                <InvestorPortal />
             </Show>
 
             <Show when=move || page.get() == "home">

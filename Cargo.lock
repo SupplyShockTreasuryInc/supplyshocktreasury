@@ -1347,6 +1347,7 @@ dependencies = [
  "js-sys",
  "leptos",
  "log",
+ "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
