@@ -172,6 +172,7 @@ fn page_from_hash() -> &'static str {
     match hash.trim_start_matches('#').to_ascii_lowercase().as_str() {
         "documents" => "documents",
         "contact" => "contact",
+        "portal" => "portal",
         _ => "home",
     }
 }
@@ -185,6 +186,7 @@ fn push_page_hash(target: &str) {
     let hash = match target {
         "documents" => "#documents",
         "contact" => "#contact",
+        "portal" => "#portal",
         _ => "#home",
     };
     let current = window.location().hash().unwrap_or_default();
@@ -212,6 +214,7 @@ fn SiteNav(page: ReadSignal<&'static str>, set_page: WriteSignal<&'static str>) 
     let label = move || match page.get() {
         "documents" => "Documents",
         "contact" => "Contact",
+        "portal" => "Portal",
         _ => "Home",
     };
 
@@ -235,6 +238,7 @@ fn SiteNav(page: ReadSignal<&'static str>, set_page: WriteSignal<&'static str>) 
                 <button class="menulink" class:on=move || page.get() == "home" aria-current=move || (page.get() == "home").then_some("page") on:click=move |_| go("home")>"Home"</button>
                 <button class="menulink" class:on=move || page.get() == "documents" aria-current=move || (page.get() == "documents").then_some("page") on:click=move |_| go("documents")>"Documents"</button>
                 <button class="menulink" class:on=move || page.get() == "contact" aria-current=move || (page.get() == "contact").then_some("page") on:click=move |_| go("contact")>"Contact"</button>
+                <button class="menulink" class:on=move || page.get() == "portal" aria-current=move || (page.get() == "portal").then_some("page") on:click=move |_| go("portal")>"Portal"</button>
             </div>
         </nav>
     }
@@ -1003,6 +1007,210 @@ fn Portal() -> impl IntoView {
     }
 }
 
+
+const PORTAL_WORKER: &str = "https://sst-intake.supplyshocktreas.workers.dev";
+
+#[component]
+fn InvestorPortal() -> impl IntoView {
+    let (email, set_email) = signal(String::new());
+    let (password, set_password) = signal(String::new());
+    let (token, set_token) = signal(String::new());
+    let (status, set_status) = signal(String::new());
+    let (files, set_files) = signal(Vec::<String>::new());
+    let (busy, set_busy) = signal(false);
+    let (mode, set_mode) = signal("login".to_string());
+    let (categories, set_categories) = signal(String::new());
+
+    Effect::new(move |_| {
+        if let Some(w) = web_sys::window() {
+            if let Ok(Some(s)) = w.local_storage() {
+                if let Ok(Some(t)) = s.get_item("sst_token") {
+                    set_token.set(t);
+                }
+            }
+        }
+    });
+
+    let save_token = move |t: String| {
+        set_token.set(t.clone());
+        if let Some(w) = web_sys::window() {
+            if let Ok(Some(s)) = w.local_storage() {
+                let _ = s.set_item("sst_token", &t);
+            }
+        }
+    };
+
+    let clear_token = move || {
+        set_token.set(String::new());
+        if let Some(w) = web_sys::window() {
+            if let Ok(Some(s)) = w.local_storage() {
+                let _ = s.remove_item("sst_token");
+            }
+        }
+    };
+
+    let do_auth = move |endpoint: &str| {
+        let em = email.get().trim().to_string();
+        let pw = password.get();
+        if em.is_empty() || pw.len() < 8 {
+            set_status.set("Email and password (8+ characters) required.".to_string());
+            return;
+        }
+        set_busy.set(true);
+        set_status.set("Working...".to_string());
+        let ep = endpoint.to_string();
+        spawn_local(async move {
+            let body = format!(r#"{{"email":"{}","password":"{}"}}"#, em, pw);
+            let req = gloo_net::http::Request::post(&format!("{PORTAL_WORKER}/{ep}"))
+                .header("Content-Type", "application/json")
+                .body(body);
+            match req {
+                Ok(r) => match r.send().await {
+                    Ok(resp) => {
+                        if resp.ok() {
+                            if let Ok(txt) = resp.text().await {
+                                if let Some(start) = txt.find("\"token\":\"") {
+                                    let rest = &txt[start + 9..];
+                                    if let Some(end) = rest.find('"') {
+                                        save_token(rest[..end].to_string());
+                                        set_status.set("Logged in.".to_string());
+                                    }
+                                } else {
+                                    set_status.set("Account created. Log in now.".to_string());
+                                    set_mode.set("login".to_string());
+                                }
+                            }
+                        } else {
+                            set_status.set("Failed. Check email/password.".to_string());
+                        }
+                    }
+                    Err(_) => set_status.set("Network error.".to_string()),
+                },
+                Err(_) => set_status.set("Request failed.".to_string()),
+            }
+            set_busy.set(false);
+        });
+    };
+
+    let load_files = move || {
+        let t = token.get();
+        if t.is_empty() { return; }
+        spawn_local(async move {
+            let req = gloo_net::http::Request::get(&format!("{PORTAL_WORKER}/files"))
+                .header("Authorization", &format!("Bearer {t}"));
+            if let Ok(resp) = req.send().await {
+                if resp.ok() {
+                    if let Ok(txt) = resp.text().await {
+                        let mut names = Vec::new();
+                        let mut rest = txt.as_str();
+                        while let Some(pos) = rest.find("\"name\":\"") {
+                            let after = &rest[pos + 8..];
+                            if let Some(end) = after.find('"') {
+                                names.push(after[..end].to_string());
+                                rest = &after[end..];
+                            } else { break; }
+                        }
+                        set_files.set(names);
+                    }
+                }
+            }
+        });
+    };
+
+    let upload = move |ev: web_sys::Event| {
+        let t = token.get();
+        if t.is_empty() { return; }
+        let input = event_target::<web_sys::HtmlInputElement>(&ev);
+        let Some(list) = input.files() else { return; };
+        if list.length() == 0 { return; }
+        set_busy.set(true);
+        set_status.set("Uploading...".to_string());
+        let t = t.clone();
+        spawn_local(async move {
+            for i in 0..list.length() {
+                if let Some(file) = list.get(i) {
+                    if let Ok(form) = web_sys::FormData::new() {
+                        let _ = form.append_with_blob("file", &file);
+                        let req = gloo_net::http::Request::post(&format!("{PORTAL_WORKER}/upload"))
+                            .header("Authorization", &format!("Bearer {t}"))
+                            .body(form);
+                        if let Ok(r) = req { let _ = r.send().await; }
+                    }
+                }
+            }
+            set_status.set("Upload done.".to_string());
+            set_busy.set(false);
+            load_files();
+        });
+    };
+
+    let submit_review = move |_| {
+        let t = token.get();
+        if t.is_empty() { return; }
+        let cats = categories.get();
+        set_busy.set(true);
+        set_status.set("Submitting...".to_string());
+        spawn_local(async move {
+            let body = format!(r#"{{"categories":"{}"}}"#, cats);
+            let req = gloo_net::http::Request::post(&format!("{PORTAL_WORKER}/submit"))
+                .header("Content-Type", "application/json")
+                .header("Authorization", &format!("Bearer {t}"))
+                .body(body);
+            if let Ok(r) = req {
+                if let Ok(resp) = r.send().await {
+                    set_status.set(if resp.ok() { "Submitted for review.".to_string() } else { "Submit failed.".to_string() });
+                }
+            }
+            set_busy.set(false);
+        });
+    };
+
+    view! {
+        <section class="card">
+            <h2>"Investor Portal"</h2>
+            <p>"Create a password, upload documents over time, then submit for review when ready. Files go to the Company. This does not verify you or buy SST."</p>
+
+            <Show when=move || token.get().is_empty()>
+                <div class="row" style="margin:12px 0;">
+                    <button class="btn" on:click=move |_| set_mode.set("login".to_string())>"Log in"</button>
+                    <button class="btn" on:click=move |_| set_mode.set("register".to_string())>"Create password"</button>
+                </div>
+                <label>"Email"</label>
+                <input type="email" prop:value=move || email.get() on:input=move |ev| set_email.set(event_target_value(&ev)) />
+                <label>"Password (you choose, 8+ characters)"</label>
+                <input type="password" prop:value=move || password.get() on:input=move |ev| set_password.set(event_target_value(&ev)) />
+                <div class="row" style="margin-top:14px;">
+                    <button class="btn" disabled=move || busy.get() on:click=move |_| {
+                        if mode.get() == "register" { do_auth("register"); } else { do_auth("login"); }
+                    }>
+                        {move || if busy.get() { "Please wait..." } else if mode.get() == "register" { "Create account" } else { "Log in" }}
+                    </button>
+                </div>
+            </Show>
+
+            <Show when=move || !token.get().is_empty()>
+                <p>"Logged in. Add the category you claim and upload supporting documents (tax returns, statements, licenses, entity docs, third-party letter, etc.)."</p>
+                <label>"Categories"</label>
+                <input type="text" prop:value=move || categories.get() on:input=move |ev| set_categories.set(event_target_value(&ev)) />
+                <label style="margin-top:12px;">"Upload documents"</label>
+                <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png" on:change=upload />
+                <div class="row" style="margin-top:12px;">
+                    <button class="btn" on:click=move |_| load_files()>"Refresh files"</button>
+                    <button class="btn" disabled=move || busy.get() on:click=submit_review>"Submit for review"</button>
+                    <button class="btn" on:click=move |_| clear_token()>"Log out"</button>
+                </div>
+                <h3>"Your files"</h3>
+                <ul>
+                    {move || files.get().into_iter().map(|n| view! { <li class="mono">{n}</li> }).collect_view()}
+                </ul>
+            </Show>
+
+            <p class="toast" role="status">{move || status.get()}</p>
+            <p class="note">"Uploading does not verify accredited status and does not purchase SST. The Company reviews the documents."</p>
+        </section>
+    }
+}
+
 #[component]
 fn App() -> impl IntoView {
     let (page, set_page) = signal(page_from_hash());
@@ -1036,6 +1244,10 @@ fn App() -> impl IntoView {
 
             <Show when=move || page.get() == "contact">
                 <ContactPage />
+            </Show>
+
+            <Show when=move || page.get() == "portal">
+                <InvestorPortal />
             </Show>
 
             <Show when=move || page.get() == "home">
