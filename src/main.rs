@@ -1212,7 +1212,7 @@ fn CopyButton(value: String, label: &'static str) -> impl IntoView {
 
 /// Production API. The deploy workflow builds with plain "trunk build --release".
 #[cfg_attr(feature = "local-intake", allow(dead_code))]
-const INTAKE_API: &str = "https://sst-intake.supplyshocktreas.workers.dev";
+const INTAKE_API: &str = "https://intake.supplyshocktreasury.com";
 
 /// Local test API (the sst-intake worker under "wrangler dev"). Used only when the
 /// crate is built with "--features local-intake", which the deploy workflow never does.
