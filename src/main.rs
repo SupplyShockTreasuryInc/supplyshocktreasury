@@ -845,11 +845,28 @@ fn DocumentViewer() -> impl IntoView {
                         >
                             <span class="doc-title">{item.title}</span>
                             <span class="doc-desc">{if item.pdf_path.is_some() { item.description } else { "Not yet available" }}</span>
+                            {if item.id == "ppm" {
+                                view! {
+                                    <span class="ppm-draft ppm-draft-entry" role="note">
+                                        <span class="ppm-draft-label">"DRAFT: FOR REVIEW ONLY"</span>
+                                        <span class="ppm-draft-text">"This is not the final offering document and can't be signed or used to invest. The final memorandum is sent directly to verified investors by Supply Shock Treasury, Inc."</span>
+                                    </span>
+                                }.into_any()
+                            } else {
+                                ().into_any()
+                            }}
                         </button>
                     }
                 })
                 .collect_view()}
         </div>
+
+        <Show when=move || DOCUMENTS[selected.get().min(DOCUMENTS.len() - 1)].id == "ppm">
+            <div class="ppm-draft ppm-draft-viewer" role="note">
+                <span class="ppm-draft-label">"DRAFT: FOR REVIEW ONLY"</span>
+                <span class="ppm-draft-text">"This is not the final offering document and can't be signed or used to invest. The final memorandum is sent directly to verified investors by Supply Shock Treasury, Inc."</span>
+            </div>
+        </Show>
 
         <div class="ppm-toolbar" role="toolbar" aria-label="Document viewer controls">
             <button class="btn" on:click=prev disabled=move || page_num.get() <= 1>"Previous"</button>
@@ -1054,6 +1071,12 @@ textarea { width:100%; background:#08192c; color:var(--text); border:1px solid v
 .doc-preview { display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap; margin:6px 0 8px; padding:8px 14px; border:1px dashed var(--gold); border-radius:6px; color:var(--gold); font-size:15px; font-weight:700; letter-spacing:.02em; text-align:center; }
 .preview-pill { display:inline-block; padding:3px 12px; border-radius:999px; background:var(--gold); color:#071426; font-size:12px; font-weight:700; letter-spacing:.16em; text-transform:uppercase; }
 .elig.locked .elig-lock .doc-preview { max-width:720px; }
+/* Draft notice for the PPM only, in its catalog entry and above the viewer. */
+.ppm-draft { display:flex; flex-direction:column; align-items:flex-start; gap:6px; border:1px solid var(--gold); border-left:4px solid var(--gold); border-radius:6px; background:rgba(197,160,89,.10); padding:10px 12px; text-align:left; }
+.ppm-draft-label { display:inline-block; padding:3px 10px; border-radius:999px; background:var(--gold); color:#071426; font-size:12px; font-weight:700; letter-spacing:.12em; }
+.ppm-draft-text { color:var(--text); font-size:14.5px; line-height:1.45; font-weight:400; letter-spacing:0; }
+.ppm-draft-entry { margin-top:8px; }
+.ppm-draft-viewer { margin:12px 0 4px; }
 .doc-catalog { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:12px; margin:12px 0; }
 .doc-item { appearance:none; display:flex; flex-direction:column; gap:4px; text-align:left; border:1px solid var(--line); border-radius:6px; background:#08192c; color:var(--text); font-family:inherit; padding:12px 14px; cursor:pointer; }
 button.doc-item:hover, .doc-item.on { border-color:var(--gold); }
