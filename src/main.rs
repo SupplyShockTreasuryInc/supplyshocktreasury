@@ -1077,6 +1077,9 @@ textarea { width:100%; background:#08192c; color:var(--text); border:1px solid v
 .ppm-draft-text { color:var(--text); font-size:14.5px; line-height:1.45; font-weight:400; letter-spacing:0; }
 .ppm-draft-entry { margin-top:8px; }
 .ppm-draft-viewer { margin:12px 0 4px; }
+.turnstile-wrap { margin:12px 0 4px; max-width:100%; }
+.turnstile-box { min-height:65px; max-width:100%; }
+.turnstile-box iframe { max-width:100%; }
 .doc-catalog { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:12px; margin:12px 0; }
 .doc-item { appearance:none; display:flex; flex-direction:column; gap:4px; text-align:left; border:1px solid var(--line); border-radius:6px; background:#08192c; color:var(--text); font-family:inherit; padding:12px 14px; cursor:pointer; }
 button.doc-item:hover, .doc-item.on { border-color:var(--gold); }
@@ -1559,12 +1562,13 @@ fn derive_failed() -> ApiError {
     ApiError::local("This browser could not secure your password. Nothing was sent. Please try a current browser.")
 }
 
-async fn api_register(email: &str, password: &str, details: &Details, categories: &str) -> Result<Session, ApiError> {
+async fn api_register(email: &str, password: &str, details: &Details, categories: &str, turnstile_token: &str) -> Result<Session, ApiError> {
     let key = derive_password_key(email, password).await.ok_or_else(derive_failed)?;
     let mut body = details.to_json();
     body["email"] = serde_json::json!(email);
     body["password_key"] = serde_json::json!(key);
     body["categories"] = serde_json::json!(categories);
+    body["turnstile_token"] = serde_json::json!(turnstile_token);
     let v = post_json(format!("{}{EP_REGISTER}", api_base()), None, body.to_string()).await?;
     session_from(&v)
 }
@@ -2000,6 +2004,188 @@ fn provider_message(reason: &str) -> &'static str {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Cloudflare Turnstile on the Create Account step only.
+// ---------------------------------------------------------------------------
+
+/// Public site key of the Turnstile widget for supplyshocktreasury.com.
+const TURNSTILE_SITEKEY: &str = "0x4AAAAAAG951pzGeyN1I5z2";
+const TURNSTILE_SCRIPT: &str = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+const TURNSTILE_BOX_ID: &str = "turnstile-signup";
+const TURNSTILE_LOAD_FAILED: &str = "The verification check could not load. Please refresh the page, or email info@supplyshocktreasury.com.";
+const TURNSTILE_NEEDED: &str = "Please complete the verification check above the Create account button, then try again.";
+const TURNSTILE_NOT_PASSED: &str = "The verification check did not pass. Please try again, or email info@supplyshocktreasury.com.";
+
+thread_local! {
+    static TS_WIDGET: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    static TS_CALLBACKS: std::cell::RefCell<Vec<Closure<dyn FnMut(JsValue)>>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Local test builds only: ?tskey=<Cloudflare test site key> picks a test key.
+fn turnstile_sitekey() -> String {
+    #[cfg(feature = "local-intake")]
+    {
+        if let Some(search) = web_sys::window().and_then(|w| w.location().search().ok()) {
+            for pair in search.trim_start_matches('?').split('&') {
+                if let Some(v) = pair.strip_prefix("tskey=") {
+                    if !v.is_empty() && v.chars().all(|c| c.is_ascii_alphanumeric()) {
+                        return v.to_string();
+                    }
+                }
+            }
+        }
+        // Cloudflare's "always passes" test key, unless ?tskey= picks another.
+        return "1x00000000000000000000AA".to_string();
+    }
+    #[cfg(not(feature = "local-intake"))]
+    TURNSTILE_SITEKEY.to_string()
+}
+
+fn turnstile_api() -> Option<JsValue> {
+    let w = web_sys::window()?;
+    let api = js_sys::Reflect::get(&w, &JsValue::from_str("turnstile")).ok()?;
+    (api.is_object()).then_some(api)
+}
+
+fn turnstile_call(name: &str, args: &[JsValue]) -> Option<JsValue> {
+    let api = turnstile_api()?;
+    let f = js_sys::Reflect::get(&api, &JsValue::from_str(name)).ok()?.dyn_into::<js_sys::Function>().ok()?;
+    let argv = js_sys::Array::new();
+    for a in args {
+        argv.push(a);
+    }
+    f.apply(&api, &argv).ok()
+}
+
+fn turnstile_remove() {
+    let id = TS_WIDGET.with(|w| w.borrow_mut().take());
+    if let Some(id) = id {
+        let _ = turnstile_call("remove", &[JsValue::from_str(&id)]);
+    }
+    TS_CALLBACKS.with(|c| c.borrow_mut().clear());
+}
+
+fn turnstile_reset() {
+    let id = TS_WIDGET.with(|w| w.borrow().clone());
+    match id {
+        Some(id) => {
+            let _ = turnstile_call("reset", &[JsValue::from_str(&id)]);
+        }
+        None => {
+            let _ = turnstile_call("reset", &[]);
+        }
+    }
+}
+
+fn turnstile_callback(f: impl FnMut(JsValue) + 'static) -> JsValue {
+    let c = Closure::<dyn FnMut(JsValue)>::new(f);
+    let v = c.as_ref().clone();
+    TS_CALLBACKS.with(|list| list.borrow_mut().push(c));
+    v
+}
+
+fn turnstile_render(set_token: WriteSignal<String>, set_msg: WriteSignal<String>) -> bool {
+    let Some(el) = web_sys::window().and_then(|w| w.document()).and_then(|d| d.get_element_by_id(TURNSTILE_BOX_ID)) else {
+        return false;
+    };
+    if turnstile_api().is_none() {
+        return false;
+    }
+    turnstile_remove();
+    let opts = js_sys::Object::new();
+    let set = |k: &str, v: JsValue| {
+        let _ = js_sys::Reflect::set(&opts, &JsValue::from_str(k), &v);
+    };
+    set("sitekey", JsValue::from_str(&turnstile_sitekey()));
+    set("theme", JsValue::from_str("dark"));
+    set("size", JsValue::from_str("normal"));
+    set("action", JsValue::from_str("signup"));
+    set(
+        "callback",
+        turnstile_callback(move |t| {
+            set_token.set(t.as_string().unwrap_or_default());
+            set_msg.set(String::new());
+        }),
+    );
+    set(
+        "expired-callback",
+        turnstile_callback(move |_| {
+            set_token.set(String::new());
+            set_msg.set("The verification check expired. Please complete it again.".into());
+        }),
+    );
+    set(
+        "timeout-callback",
+        turnstile_callback(move |_| {
+            set_token.set(String::new());
+        }),
+    );
+    set(
+        "error-callback",
+        turnstile_callback(move |_| {
+            set_token.set(String::new());
+            set_msg.set(TURNSTILE_NOT_PASSED.into());
+        }),
+    );
+    match turnstile_call("render", &[el.into(), opts.into()]) {
+        Some(id) => {
+            TS_WIDGET.with(|w| *w.borrow_mut() = id.as_string());
+            true
+        }
+        None => false,
+    }
+}
+
+/// Loads the Turnstile script once, then renders the widget into its box.
+fn turnstile_start(set_token: WriteSignal<String>, set_msg: WriteSignal<String>) {
+    if turnstile_api().is_some() {
+        if !turnstile_render(set_token, set_msg) {
+            set_msg.set(TURNSTILE_LOAD_FAILED.into());
+        }
+        return;
+    }
+    let Some(doc) = web_sys::window().and_then(|w| w.document()) else { return };
+    let script = match doc.get_element_by_id("turnstile-script") {
+        Some(s) => s,
+        None => {
+            let Ok(s) = doc.create_element("script") else { return };
+            let _ = s.set_attribute("id", "turnstile-script");
+            let _ = s.set_attribute("src", TURNSTILE_SCRIPT);
+            let _ = s.set_attribute("async", "");
+            let _ = s.set_attribute("defer", "");
+            if let Some(head) = doc.head() {
+                let _ = head.append_child(&s);
+            }
+            s
+        }
+    };
+    let onload = Closure::<dyn FnMut()>::once(move || {
+        // The box may have gone away if the visitor left the step meanwhile.
+        let present = web_sys::window().and_then(|w| w.document()).and_then(|d| d.get_element_by_id(TURNSTILE_BOX_ID)).is_some();
+        if present && !turnstile_render(set_token, set_msg) {
+            set_msg.set(TURNSTILE_LOAD_FAILED.into());
+        }
+    });
+    let onerror = Closure::<dyn FnMut()>::once(move || {
+        set_msg.set(TURNSTILE_LOAD_FAILED.into());
+    });
+    let _ = script.add_event_listener_with_callback("load", onload.as_ref().unchecked_ref());
+    let _ = script.add_event_listener_with_callback("error", onerror.as_ref().unchecked_ref());
+    onload.forget();
+    onerror.forget();
+    // If the script never arrives, say so after a while.
+    set_timeout(
+        move || {
+            let present = web_sys::window().and_then(|w| w.document()).and_then(|d| d.get_element_by_id(TURNSTILE_BOX_ID)).is_some();
+            let rendered = TS_WIDGET.with(|w| w.borrow().is_some());
+            if present && !rendered && turnstile_api().is_none() {
+                set_msg.set(TURNSTILE_LOAD_FAILED.into());
+            }
+        },
+        std::time::Duration::from_millis(15000),
+    );
+}
+
 #[component]
 fn Portal() -> impl IntoView {
     let ui = session_ui();
@@ -2034,6 +2220,9 @@ fn Portal() -> impl IntoView {
     let (providers, set_providers) = signal((false, false));
     let (provider_busy, set_provider_busy) = signal(String::new());
     let (returning, set_returning) = signal(false);
+    // Turnstile token for Create Account, and a message if the check fails to load or expires.
+    let (ts_token, set_ts_token) = signal(String::new());
+    let (ts_msg, set_ts_msg) = signal(String::new());
     let (needs_details, set_needs_details) = signal(false);
     let (saving, set_saving) = signal(false);
     let (save_msg, set_save_msg) = signal(String::new());
@@ -2385,6 +2574,19 @@ fn Portal() -> impl IntoView {
         }
     };
 
+    // Turnstile: render when the Create Account step is shown, remove it when leaving.
+    Effect::new(move |_| {
+        let show = step.get() == 3 && !signed_in() && !returning.get();
+        if show {
+            set_ts_token.set(String::new());
+            set_ts_msg.set(String::new());
+            set_timeout(move || turnstile_start(set_ts_token, set_ts_msg), std::time::Duration::from_millis(0));
+        } else {
+            turnstile_remove();
+            set_ts_token.set(String::new());
+        }
+    });
+
     let do_auth = move |_| {
         if !ELIGIBILITY_OPEN || form_busy.get_untracked() {
             return;
@@ -2434,11 +2636,20 @@ fn Portal() -> impl IntoView {
             focus_id("p-password2");
             return;
         }
+        let ts = ts_token.get_untracked();
+        if m == AuthMode::Create && ts.is_empty() {
+            // Show the message once, under the verification check.
+            if ts_msg.get_untracked().is_empty() {
+                set_ts_msg.set(TURNSTILE_NEEDED.into());
+            }
+            set_auth_msg.set(String::new());
+            return;
+        }
         set_auth_busy.set(true);
         set_auth_msg.set(if m == AuthMode::Create { "Creating your account...".into() } else { "Signing in...".into() });
         spawn_local(async move {
             let result = if m == AuthMode::Create {
-                api_register(&e, &pw, &d, &chosen_categories()).await
+                api_register(&e, &pw, &d, &chosen_categories(), &ts).await
             } else {
                 api_login(&e, &pw).await
             };
@@ -2477,6 +2688,11 @@ fn Portal() -> impl IntoView {
                         _ => "The intake service could not complete this request. Nothing was changed. Please try again later.".to_string(),
                     };
                     set_auth_msg.set(msg);
+                    if m == AuthMode::Create {
+                        // Turnstile tokens are single use: get a fresh one for the next try.
+                        set_ts_token.set(String::new());
+                        turnstile_reset();
+                    }
                 }
             }
             set_auth_busy.set(false);
@@ -2923,6 +3139,10 @@ fn Portal() -> impl IntoView {
                             <p class="field-error" id="p-password2-err">{move || pw2_err.get()}</p>
                         </div>
                     </Show>
+                </div>
+                <div class="turnstile-wrap">
+                    <div id="turnstile-signup" class="turnstile-box"></div>
+                    <p class="field-error" id="turnstile-msg" role="status">{move || ts_msg.get()}</p>
                 </div>
                 <div class="row" style="margin-top:8px;">
                     <button class="btn" type="button" disabled=move || form_busy.get() on:click=move |_| set_step.set(2)>"Back"</button>
