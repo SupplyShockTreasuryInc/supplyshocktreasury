@@ -44,8 +44,12 @@ async fn handle(mut req: Request, env: Env) -> Result<Response> {
     }
 
     let ip = client_ip(&req);
-    if let Some(resp) = enforce_rate_limit(&env, &ip, &method, &path).await? {
-        return with_cors(resp, origin.as_deref());
+    // If both databases are unavailable for the limiter, keep serving so reads
+    // can still fall back to DB_BACKUP instead of failing the whole request.
+    match enforce_rate_limit(&env, &ip, &method, &path).await {
+        Ok(Some(resp)) => return with_cors(resp, origin.as_deref()),
+        Ok(None) => {}
+        Err(_) => {}
     }
 
     if matched.route.body != BodyKind::None {
@@ -59,8 +63,8 @@ async fn handle(mut req: Request, env: Env) -> Result<Response> {
         }
     }
 
-    let db = env.d1("DB")?;
-    ensure_watchlist_seeded(&db).await?;
+    let db = crate::replica::Db::open(&env)?;
+    let _ = ensure_watchlist_seeded(&db).await;
 
     let resp = dispatch(&mut req, &env, &db, &matched.route.pattern, &matched.params, &ip).await?;
     with_cors(resp, origin.as_deref())
@@ -69,7 +73,7 @@ async fn handle(mut req: Request, env: Env) -> Result<Response> {
 async fn dispatch(
     req: &mut Request,
     env: &Env,
-    db: &D1Database,
+    db: &crate::replica::Db,
     pattern: &str,
     params: &[(String, String)],
     ip: &str,
@@ -152,7 +156,7 @@ fn now_ms() -> i64 {
 }
 
 async fn enforce_rate_limit(env: &Env, ip: &str, method: &str, path: &str) -> Result<Option<Response>> {
-    let db = env.d1("DB")?;
+    let db = crate::replica::Db::open(&env)?;
     let key = sha256_hex(&format!("ip:{ip}"));
     let limit = limit_for(method, path);
     let now = now_ms();
@@ -226,7 +230,7 @@ fn actor_role(req: &Request, env: &Env) -> Role {
     role_from_bearer(parse_bearer(header.as_deref()), &owner, &cfo, &staff)
 }
 
-async fn require(req: &Request, env: &Env, db: &D1Database, ip: &str, perm: Permission) -> Result<std::result::Result<Role, Response>> {
+async fn require(req: &Request, env: &Env, db: &crate::replica::Db, ip: &str, perm: Permission) -> Result<std::result::Result<Role, Response>> {
     let role = actor_role(req, env);
     if allows(role, perm) {
         Ok(Ok(role))
@@ -254,7 +258,7 @@ fn perm_name(perm: Permission) -> &'static str {
     }
 }
 
-async fn audit(db: &D1Database, role: Role, action: &str, target: &str, summary: &str, ip: &str) -> Result<()> {
+async fn audit(db: &crate::replica::Db, role: Role, action: &str, target: &str, summary: &str, ip: &str) -> Result<()> {
     let id = random_id("aud_").unwrap_or_else(|_| "aud_fallback".into());
     db.prepare(
         "INSERT INTO portal_audit_log (id, actor, role, action, target, summary, client_ip, created_at)
@@ -275,7 +279,7 @@ async fn audit(db: &D1Database, role: Role, action: &str, target: &str, summary:
     Ok(())
 }
 
-async fn load_index(db: &D1Database) -> Result<WatchIndex> {
+async fn load_index(db: &crate::replica::Db) -> Result<WatchIndex> {
     let mut index = load_seed(WATCHLIST_SEED);
     #[derive(Deserialize)]
     struct Row {
@@ -293,7 +297,7 @@ async fn load_index(db: &D1Database) -> Result<WatchIndex> {
     Ok(index)
 }
 
-async fn ensure_watchlist_seeded(db: &D1Database) -> Result<()> {
+async fn ensure_watchlist_seeded(db: &crate::replica::Db) -> Result<()> {
     #[derive(Deserialize)]
     struct CountRow {
         n: i64,
@@ -338,7 +342,7 @@ struct FreezeRecord {
 
 async fn freeze_wallet(
     env: &Env,
-    db: &D1Database,
+    db: &crate::replica::Db,
     address: &str,
     direction: &str,
     source_list: &str,
@@ -380,7 +384,7 @@ async fn freeze_wallet(
 
 async fn send_owner_alert(
     env: &Env,
-    db: &D1Database,
+    db: &crate::replica::Db,
     address: &str,
     direction: &str,
     source_list: &str,
@@ -415,7 +419,7 @@ async fn send_owner_alert(
     Ok(())
 }
 
-async fn setting_or(db: &D1Database, env: &Env, key: &str, var: &str, default: &str) -> Result<String> {
+async fn setting_or(db: &crate::replica::Db, env: &Env, key: &str, var: &str, default: &str) -> Result<String> {
     #[derive(Deserialize)]
     struct Row {
         value: String,
@@ -435,7 +439,7 @@ async fn setting_or(db: &D1Database, env: &Env, key: &str, var: &str, default: &
 
 async fn screen_or_freeze(
     env: &Env,
-    db: &D1Database,
+    db: &crate::replica::Db,
     address: &str,
     direction: &str,
     endpoint: &str,
@@ -461,7 +465,7 @@ async fn screen_or_freeze(
     }
 }
 
-async fn view_investor(req: &mut Request, db: &D1Database) -> Result<Response> {
+async fn view_investor(req: &mut Request, db: &crate::replica::Db) -> Result<Response> {
     let body = match read_json::<ViewRequest>(req, 64 * 1024).await? {
         Ok(v) => v,
         Err(resp) => return Ok(resp),
@@ -514,7 +518,7 @@ async fn view_investor(req: &mut Request, db: &D1Database) -> Result<Response> {
     )
 }
 
-async fn create_investor(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> Result<Response> {
+async fn create_investor(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str) -> Result<Response> {
     let role = match require(req, env, db, ip, Permission::InvestorWrite).await? {
         Ok(r) => r,
         Err(resp) => return Ok(resp),
@@ -604,7 +608,7 @@ async fn create_investor(req: &mut Request, env: &Env, db: &D1Database, ip: &str
     )
 }
 
-async fn list_investors(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> Result<Response> {
+async fn list_investors(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str) -> Result<Response> {
     let role = match require(req, env, db, ip, Permission::InvestorReadAdmin).await? {
         Ok(r) => r,
         Err(resp) => return Ok(resp),
@@ -638,7 +642,7 @@ fn rows_to_json_investors(rows: Vec<impl serde::Serialize>) -> Value {
     serde_json::to_value(rows).unwrap_or(json!([]))
 }
 
-async fn rotate_investor(req: &mut Request, env: &Env, db: &D1Database, ip: &str, id: &str) -> Result<Response> {
+async fn rotate_investor(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str, id: &str) -> Result<Response> {
     let role = match require(req, env, db, ip, Permission::InvestorWrite).await? {
         Ok(r) => r,
         Err(resp) => return Ok(resp),
@@ -657,7 +661,7 @@ async fn rotate_investor(req: &mut Request, env: &Env, db: &D1Database, ip: &str
     json_response(200, json!({"ok": true, "private_link": format!("{PRIVATE_LINK_PREFIX}{token}")}), None)
 }
 
-async fn revoke_investor(req: &mut Request, env: &Env, db: &D1Database, ip: &str, id: &str) -> Result<Response> {
+async fn revoke_investor(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str, id: &str) -> Result<Response> {
     let role = match require(req, env, db, ip, Permission::InvestorWrite).await? {
         Ok(r) => r,
         Err(resp) => return Ok(resp),
@@ -672,7 +676,7 @@ async fn revoke_investor(req: &mut Request, env: &Env, db: &D1Database, ip: &str
     json_response(200, json!({"ok": true}), None)
 }
 
-async fn update_investor(req: &mut Request, env: &Env, db: &D1Database, ip: &str, id: &str) -> Result<Response> {
+async fn update_investor(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str, id: &str) -> Result<Response> {
     let role = match require(req, env, db, ip, Permission::InvestorWrite).await? {
         Ok(r) => r,
         Err(resp) => return Ok(resp),
@@ -746,7 +750,7 @@ async fn update_investor(req: &mut Request, env: &Env, db: &D1Database, ip: &str
     json_response(200, json!({"ok": true}), None)
 }
 
-async fn investor_frozen(db: &D1Database, id: &str) -> Result<bool> {
+async fn investor_frozen(db: &crate::replica::Db, id: &str) -> Result<bool> {
     #[derive(Deserialize)]
     struct Row { status: String }
     Ok(db
@@ -758,7 +762,7 @@ async fn investor_frozen(db: &D1Database, id: &str) -> Result<bool> {
         .unwrap_or(false))
 }
 
-async fn screen_wallet(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> Result<Response> {
+async fn screen_wallet(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str) -> Result<Response> {
     let role = match require(req, env, db, ip, Permission::SanctionsAdmin).await? {
         Ok(r) => r,
         Err(resp) => return Ok(resp),
@@ -776,7 +780,7 @@ async fn screen_wallet(req: &mut Request, env: &Env, db: &D1Database, ip: &str) 
     json_response(200, json!({"ok": true, "match": false}), None)
 }
 
-async fn list_watchlist(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> Result<Response> {
+async fn list_watchlist(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str) -> Result<Response> {
     let role = match require(req, env, db, ip, Permission::SanctionsAdmin).await? {
         Ok(r) => r,
         Err(resp) => return Ok(resp),
@@ -798,7 +802,7 @@ async fn list_watchlist(req: &mut Request, env: &Env, db: &D1Database, ip: &str)
     json_response(200, json!({"ok": true, "entries": rows}), None)
 }
 
-async fn add_watchlist(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> Result<Response> {
+async fn add_watchlist(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str) -> Result<Response> {
     let role = match require(req, env, db, ip, Permission::SanctionsAdmin).await? {
         Ok(r) => r,
         Err(resp) => return Ok(resp),
@@ -835,7 +839,7 @@ struct WatchlistRemoveRequest {
     id: String,
 }
 
-async fn remove_watchlist(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> Result<Response> {
+async fn remove_watchlist(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str) -> Result<Response> {
     let role = match require(req, env, db, ip, Permission::SanctionsAdmin).await? {
         Ok(r) => r,
         Err(resp) => return Ok(resp),
@@ -853,7 +857,7 @@ async fn remove_watchlist(req: &mut Request, env: &Env, db: &D1Database, ip: &st
     json_response(200, json!({"ok": true}), None)
 }
 
-async fn sync_watchlist(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> Result<Response> {
+async fn sync_watchlist(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str) -> Result<Response> {
     let role = match require(req, env, db, ip, Permission::SanctionsAdmin).await? {
         Ok(r) => r,
         Err(resp) => return Ok(resp),
@@ -890,7 +894,7 @@ async fn sync_watchlist(req: &mut Request, env: &Env, db: &D1Database, ip: &str)
     json_response(200, json!({"ok": true, "inserted": inserted}), None)
 }
 
-async fn list_sanctions_log(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> Result<Response> {
+async fn list_sanctions_log(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str) -> Result<Response> {
     let role = match require(req, env, db, ip, Permission::SanctionsAdmin).await? {
         Ok(r) => r,
         Err(resp) => return Ok(resp),
@@ -916,7 +920,7 @@ async fn list_sanctions_log(req: &mut Request, env: &Env, db: &D1Database, ip: &
     json_response(200, json!({"ok": true, "entries": rows}), None)
 }
 
-async fn list_frozen(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> Result<Response> {
+async fn list_frozen(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str) -> Result<Response> {
     let role = match require(req, env, db, ip, Permission::SanctionsAdmin).await? {
         Ok(r) => r,
         Err(resp) => return Ok(resp),
@@ -937,7 +941,7 @@ async fn list_frozen(req: &mut Request, env: &Env, db: &D1Database, ip: &str) ->
     json_response(200, json!({"ok": true, "entries": rows}), None)
 }
 
-async fn clear_freeze(req: &mut Request, env: &Env, db: &D1Database, ip: &str, id: &str) -> Result<Response> {
+async fn clear_freeze(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str, id: &str) -> Result<Response> {
     let role = match require(req, env, db, ip, Permission::SanctionsClear).await? {
         Ok(r) => r,
         Err(resp) => {
@@ -988,7 +992,7 @@ async fn clear_freeze(req: &mut Request, env: &Env, db: &D1Database, ip: &str, i
     json_response(200, json!({"ok": true, "status": "CLEARED"}), None)
 }
 
-async fn create_transfer(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> Result<Response> {
+async fn create_transfer(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str) -> Result<Response> {
     let role = match require(req, env, db, ip, Permission::InvestorWrite).await? {
         Ok(r) => r,
         Err(resp) => return Ok(resp),
@@ -1047,7 +1051,7 @@ async fn create_transfer(req: &mut Request, env: &Env, db: &D1Database, ip: &str
     json_response(201, json!({"ok": true, "id": id, "status": "pending"}), None)
 }
 
-async fn list_documents(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> Result<Response> {
+async fn list_documents(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str) -> Result<Response> {
     let role = match require(req, env, db, ip, Permission::Documents).await? {
         Ok(r) => r,
         Err(resp) => return Ok(resp),
@@ -1070,7 +1074,7 @@ async fn list_documents(req: &mut Request, env: &Env, db: &D1Database, ip: &str)
     json_response(200, json!({"ok": true, "documents": rows}), None)
 }
 
-async fn upload_document(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> Result<Response> {
+async fn upload_document(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str) -> Result<Response> {
     let role = match require(req, env, db, ip, Permission::Documents).await? {
         Ok(r) => r,
         Err(resp) => return Ok(resp),
@@ -1119,7 +1123,7 @@ async fn upload_document(req: &mut Request, env: &Env, db: &D1Database, ip: &str
     json_response(201, json!({"ok": true, "id": id}), None)
 }
 
-async fn get_document(req: &mut Request, env: &Env, db: &D1Database, ip: &str, id: &str) -> Result<Response> {
+async fn get_document(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str, id: &str) -> Result<Response> {
     let role = match require(req, env, db, ip, Permission::Documents).await? {
         Ok(r) => r,
         Err(resp) => return Ok(resp),
@@ -1147,7 +1151,7 @@ async fn get_document(req: &mut Request, env: &Env, db: &D1Database, ip: &str, i
     Ok(resp)
 }
 
-async fn delete_document(req: &mut Request, env: &Env, db: &D1Database, ip: &str, id: &str) -> Result<Response> {
+async fn delete_document(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str, id: &str) -> Result<Response> {
     let role = match require(req, env, db, ip, Permission::Documents).await? {
         Ok(r) => r,
         Err(resp) => return Ok(resp),
@@ -1171,7 +1175,7 @@ async fn delete_document(req: &mut Request, env: &Env, db: &D1Database, ip: &str
     json_response(200, json!({"ok": true}), None)
 }
 
-async fn list_chat(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> Result<Response> {
+async fn list_chat(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str) -> Result<Response> {
     let role = match require(req, env, db, ip, Permission::Chat).await? {
         Ok(r) => r,
         Err(resp) => return Ok(resp),
@@ -1195,7 +1199,7 @@ async fn list_chat(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> R
     json_response(200, json!({"ok": true, "messages": rows}), None)
 }
 
-async fn post_chat(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> Result<Response> {
+async fn post_chat(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str) -> Result<Response> {
     let role = match require(req, env, db, ip, Permission::Chat).await? {
         Ok(r) => r,
         Err(resp) => return Ok(resp),
@@ -1225,7 +1229,7 @@ async fn post_chat(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> R
     json_response(201, json!({"ok": true, "id": id}), None)
 }
 
-async fn list_timesheets(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> Result<Response> {
+async fn list_timesheets(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str) -> Result<Response> {
     let role = match require(req, env, db, ip, Permission::Timesheets).await? {
         Ok(r) => r,
         Err(resp) => return Ok(resp),
@@ -1250,7 +1254,7 @@ async fn list_timesheets(req: &mut Request, env: &Env, db: &D1Database, ip: &str
     json_response(200, json!({"ok": true, "timesheets": rows}), None)
 }
 
-async fn clock_in(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> Result<Response> {
+async fn clock_in(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str) -> Result<Response> {
     let role = match require(req, env, db, ip, Permission::Timesheets).await? {
         Ok(r) => r,
         Err(resp) => return Ok(resp),
@@ -1289,7 +1293,7 @@ async fn clock_in(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> Re
     json_response(201, json!({"ok": true, "id": id, "compliance_status": report.status, "flags": report.flags}), None)
 }
 
-async fn clock_out(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> Result<Response> {
+async fn clock_out(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str) -> Result<Response> {
     let role = match require(req, env, db, ip, Permission::Timesheets).await? {
         Ok(r) => r,
         Err(resp) => return Ok(resp),
@@ -1332,7 +1336,7 @@ async fn clock_out(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> R
     json_response(200, json!({"ok": true, "duration_minutes": report.daily_minutes, "weekly_minutes": report.weekly_minutes, "compliance_status": report.status, "flags": report.flags}), None)
 }
 
-async fn weekly_minutes(db: &D1Database, login_at: &str) -> Result<i64> {
+async fn weekly_minutes(db: &crate::replica::Db, login_at: &str) -> Result<i64> {
     #[derive(Deserialize)]
     struct Row { total: Option<i64> }
     let row = db
@@ -1343,7 +1347,7 @@ async fn weekly_minutes(db: &D1Database, login_at: &str) -> Result<i64> {
     Ok(row.and_then(|r| r.total).unwrap_or(0))
 }
 
-async fn edit_timesheet(req: &mut Request, env: &Env, db: &D1Database, ip: &str, id: &str) -> Result<Response> {
+async fn edit_timesheet(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str, id: &str) -> Result<Response> {
     let role = match require(req, env, db, ip, Permission::TimesheetEdit).await? {
         Ok(r) => r,
         Err(_) => return json_response(403, json!({"error": "forbidden"}), None),
@@ -1391,17 +1395,22 @@ async fn whoami(req: &Request, env: &Env) -> Result<Response> {
     }
 }
 
-async fn get_settings(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> Result<Response> {
+async fn get_settings(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str) -> Result<Response> {
     let _role = match require(req, env, db, ip, Permission::Chat).await? {
         Ok(r) => r,
         Err(resp) => return Ok(resp),
     };
+    if let Some(cached) = cache_get_json(env, SETTINGS_CACHE_KEY).await {
+        return json_response(200, cached, None);
+    }
     let zoom = setting_or(db, env, "zoom_url", "ZOOM_MEETING_URL", "").await?;
     let sheets = setting_or(db, env, "sheets_embed_url", "GOOGLE_SHEETS_EMBED_URL", "").await?;
-    json_response(200, json!({"ok": true, "zoom_url": zoom, "sheets_embed_url": sheets}), None)
+    let body = json!({"ok": true, "zoom_url": zoom, "sheets_embed_url": sheets});
+    cache_put_json(env, SETTINGS_CACHE_KEY, &body, 60).await;
+    json_response(200, body, None)
 }
 
-async fn update_settings(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> Result<Response> {
+async fn update_settings(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str) -> Result<Response> {
     let role = match require(req, env, db, ip, Permission::SettingsWrite).await? {
         Ok(r) => r,
         Err(_) => return json_response(403, json!({"error": "forbidden"}), None),
@@ -1421,10 +1430,11 @@ async fn update_settings(req: &mut Request, env: &Env, db: &D1Database, ip: &str
         put_setting(db, "owner_alert_email", &email, role).await?;
     }
     audit(db, role, "settings_update", "", "updated portal settings", ip).await?;
+    cache_delete(env, SETTINGS_CACHE_KEY).await;
     json_response(200, json!({"ok": true}), None)
 }
 
-async fn put_setting(db: &D1Database, key: &str, value: &str, role: Role) -> Result<()> {
+async fn put_setting(db: &crate::replica::Db, key: &str, value: &str, role: Role) -> Result<()> {
     db.prepare(
         "INSERT INTO portal_settings (key, value, updated_at, updated_by) VALUES (?1, ?2, ?3, ?4)
          ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by",
@@ -1435,7 +1445,7 @@ async fn put_setting(db: &D1Database, key: &str, value: &str, role: Role) -> Res
     Ok(())
 }
 
-async fn mercury_accounts(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> Result<Response> {
+async fn mercury_accounts(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str) -> Result<Response> {
     let role = match require(req, env, db, ip, Permission::Mercury).await? {
         Ok(r) => r,
         Err(_) => return json_response(403, json!({"error": "forbidden"}), None),
@@ -1445,7 +1455,7 @@ async fn mercury_accounts(req: &mut Request, env: &Env, db: &D1Database, ip: &st
     json_response(200, payload, None)
 }
 
-async fn mercury_transactions(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> Result<Response> {
+async fn mercury_transactions(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str) -> Result<Response> {
     let role = match require(req, env, db, ip, Permission::Mercury).await? {
         Ok(r) => r,
         Err(_) => return json_response(403, json!({"error": "forbidden"}), None),
@@ -1472,7 +1482,7 @@ async fn mercury_get(env: &Env, url: &str) -> Result<Value> {
     Ok(serde_json::from_str(&text).unwrap_or(json!({"ok": false})))
 }
 
-async fn payer_lookup(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> Result<Response> {
+async fn payer_lookup(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str) -> Result<Response> {
     let role = match require(req, env, db, ip, Permission::PayerLookup).await? {
         Ok(r) => r,
         Err(_) => return json_response(403, json!({"error": "forbidden"}), None),
@@ -1503,7 +1513,7 @@ async fn payer_lookup(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -
     json_response(200, json!({"ok": true, "investors": investors, "mercury": mercury}), None)
 }
 
-async fn assistant(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> Result<Response> {
+async fn assistant(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str) -> Result<Response> {
     let role = match require(req, env, db, ip, Permission::Assistant).await? {
         Ok(r) => r,
         Err(resp) => return Ok(resp),
@@ -1515,7 +1525,7 @@ async fn assistant(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> R
     let Some(prompt) = valid_prompt(&body.prompt) else { return bad_request(); };
     let key = env.secret("GROK_API_KEY").map(|s| s.to_string()).unwrap_or_default();
     if key.is_empty() {
-        return json_response(503, json!({"error": "assistant_unconfigured"}), None);
+        return workers_ai_assistant(env, db, role, &prompt, ip).await;
     }
     let model = env.var("GROK_MODEL").map(|v| v.to_string()).unwrap_or_else(|_| "grok-4.7".into());
     let payload = json!({"model": model, "input": prompt});
@@ -1533,7 +1543,7 @@ async fn assistant(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> R
     json_response(200, json!({"ok": true, "upstream": serde_json::from_str::<Value>(&text).unwrap_or(json!({"text": text}))}), None)
 }
 
-async fn list_audit(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> Result<Response> {
+async fn list_audit(req: &mut Request, env: &Env, db: &crate::replica::Db, ip: &str) -> Result<Response> {
     let role = match require(req, env, db, ip, Permission::AuditRead).await? {
         Ok(r) => r,
         Err(resp) => return Ok(resp),
@@ -1608,4 +1618,244 @@ fn apply_cors(resp: &mut Response, origin: Option<&str>) -> Result<()> {
 fn with_cors(mut resp: Response, origin: Option<&str>) -> Result<Response> {
     apply_cors(&mut resp, origin)?;
     Ok(resp)
+}
+
+
+const SETTINGS_CACHE_KEY: &str = "portal:settings:v1";
+
+const BACKUP_TABLES: &[(&str, Option<&str>)] = &[
+    ("investors", Some("id")),
+    ("portal_audit_log", Some("id")),
+    ("sanctions_watchlist", Some("id")),
+    ("sanctions_log", Some("id")),
+    ("portal_documents", Some("id")),
+    ("chat_messages", Some("id")),
+    ("timesheets", Some("id")),
+    ("portal_settings", Some("key")),
+    ("portal_transfers", Some("id")),
+    ("rate_limits", None),
+];
+
+async fn cache_get_json(env: &Env, key: &str) -> Option<Value> {
+    let kv = env.kv("CACHE").ok()?;
+    kv.get(key).json::<Value>().await.ok().flatten()
+}
+
+async fn cache_put_json(env: &Env, key: &str, value: &Value, ttl_secs: u64) {
+    let Ok(kv) = env.kv("CACHE") else { return };
+    if let Ok(builder) = kv.put(key, value.to_string()) {
+        let _ = builder.expiration_ttl(ttl_secs).execute().await;
+    }
+}
+
+async fn cache_delete(env: &Env, key: &str) {
+    if let Ok(kv) = env.kv("CACHE") {
+        let _ = kv.delete(key).await;
+    }
+}
+
+fn ai_text(value: &Value) -> String {
+    if let Some(s) = value.get("response").and_then(|v| v.as_str()) {
+        return s.to_string();
+    }
+    if let Some(s) = value
+        .get("result")
+        .and_then(|v| v.get("response"))
+        .and_then(|v| v.as_str())
+    {
+        return s.to_string();
+    }
+    if let Some(s) = value
+        .get("choices")
+        .and_then(|c| c.get(0))
+        .and_then(|c| c.get("message"))
+        .and_then(|m| m.get("content"))
+        .and_then(|c| c.as_str())
+    {
+        return s.to_string();
+    }
+    String::new()
+}
+
+async fn workers_ai_assistant(
+    env: &Env,
+    db: &crate::replica::Db,
+    role: Role,
+    prompt: &str,
+    ip: &str,
+) -> Result<Response> {
+    let Ok(ai) = env.ai("AI") else {
+        return json_response(503, json!({"error": "assistant_unconfigured"}), None);
+    };
+    let input = json!({
+        "messages": [
+            {
+                "role": "system",
+                "content": "You are the Supply Shock Treasury portal assistant. Answer briefly and factually. Do not invent offering terms."
+            },
+            { "role": "user", "content": prompt }
+        ],
+        "max_tokens": 512
+    });
+    let mut answer = String::new();
+    let mut model_used = "";
+    for model in ["@cf/meta/llama-3.1-8b-instruct", "@cf/meta/llama-3.3-70b-instruct-fp8-fast"] {
+        match ai.run::<_, Value>(model, input.clone()).await {
+            Ok(value) => {
+                let text = ai_text(&value);
+                if !text.is_empty() {
+                    answer = text;
+                    model_used = model;
+                    break;
+                }
+            }
+            Err(_) => {}
+        }
+    }
+    if answer.is_empty() {
+        return json_response(503, json!({"error": "assistant_unavailable"}), None);
+    }
+    let _ = audit(db, role, "workers_ai_call", model_used, "called assistant", ip).await;
+    json_response(
+        200,
+        json!({
+            "ok": true,
+            "provider": "workers-ai",
+            "model": model_used,
+            "upstream": { "response": answer }
+        }),
+        None,
+    )
+}
+
+fn utc_date_stamp() -> String {
+    let date = js_sys::Date::new_0();
+    format!(
+        "{:04}-{:02}-{:02}",
+        date.get_utc_full_year(),
+        date.get_utc_month() + 1,
+        date.get_utc_date()
+    )
+}
+
+fn json_to_js(value: &Value) -> JsValue {
+    match value {
+        Value::Null => JsValue::NULL,
+        Value::Bool(b) => JsValue::from_bool(*b),
+        Value::Number(n) => JsValue::from_f64(n.as_f64().unwrap_or(0.0)),
+        Value::String(s) => JsValue::from_str(s),
+        other => JsValue::from_str(&other.to_string()),
+    }
+}
+
+fn safe_ident(name: &str) -> bool {
+    !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+async fn table_rows(db: &D1Database, table: &str) -> Result<Vec<Value>> {
+    db.prepare(format!("SELECT * FROM {table}"))
+        .all()
+        .await?
+        .results::<Value>()
+}
+
+async fn reconcile_table(
+    primary: &D1Database,
+    backup: &D1Database,
+    table: &str,
+    pk: Option<&str>,
+) -> Result<usize> {
+    let rows = table_rows(primary, table).await?;
+    if pk.is_none() {
+        backup.prepare(format!("DELETE FROM {table}")).run().await?;
+    }
+    let mut kept: Vec<String> = Vec::new();
+    for row in &rows {
+        let Some(obj) = row.as_object() else { continue };
+        let cols: Vec<String> = obj.keys().filter(|k| safe_ident(k)).cloned().collect();
+        if cols.is_empty() {
+            continue;
+        }
+        let placeholders = (1..=cols.len())
+            .map(|i| format!("?{i}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let sql = format!(
+            "INSERT OR REPLACE INTO {table} ({}) VALUES ({placeholders})",
+            cols.join(", ")
+        );
+        let args: Vec<JsValue> = cols
+            .iter()
+            .map(|c| json_to_js(obj.get(c).unwrap_or(&Value::Null)))
+            .collect();
+        backup.prepare(sql).bind(&args)?.run().await?;
+        if let Some(pk) = pk {
+            match obj.get(pk) {
+                Some(Value::String(id)) => kept.push(id.clone()),
+                Some(other) if !other.is_null() => kept.push(other.to_string().trim_matches('"').to_string()),
+                _ => {}
+            }
+        }
+    }
+    if let Some(pk) = pk {
+        if kept.is_empty() {
+            backup.prepare(format!("DELETE FROM {table}")).run().await?;
+        } else {
+            let placeholders = (1..=kept.len())
+                .map(|i| format!("?{i}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let sql = format!("DELETE FROM {table} WHERE {pk} NOT IN ({placeholders})");
+            let args: Vec<JsValue> = kept.iter().map(|id| JsValue::from_str(id)).collect();
+            backup.prepare(sql).bind(&args)?.run().await?;
+        }
+    }
+    Ok(rows.len())
+}
+
+async fn run_daily_backup(env: &Env) -> Result<()> {
+    let db = crate::replica::Db::open(&env)?;
+    let primary = db.primary();
+    let mut snapshot = serde_json::Map::new();
+    for (table, _) in BACKUP_TABLES {
+        match table_rows(primary, table).await {
+            Ok(rows) => {
+                snapshot.insert((*table).to_string(), Value::Array(rows));
+            }
+            Err(_) => {
+                console_error!("daily backup could not read {table} from primary D1");
+                return Err(Error::RustError(format!("primary read failed for {table}")));
+            }
+        }
+    }
+    let stamp = utc_date_stamp();
+    let payload = json!({
+        "generated_at": now_iso(),
+        "source": "sst-portal",
+        "primary_region": "ENAM",
+        "backup_region": "WNAM",
+        "tables": snapshot,
+    });
+    let key = format!("backups/portal-{stamp}.json");
+    env.bucket("PORTAL_DOCS")?
+        .put(&key, payload.to_string())
+        .execute()
+        .await?;
+
+    if let Some(backup) = db.backup() {
+        for (table, pk) in BACKUP_TABLES {
+            if reconcile_table(primary, backup, table, *pk).await.is_err() {
+                console_error!("daily backup reconcile failed for {table}");
+            }
+        }
+    }
+    console_log!("daily portal backup stored at {key}");
+    Ok(())
+}
+
+#[event(scheduled)]
+async fn scheduled(_event: ScheduledEvent, env: Env, _ctx: ScheduleContext) {
+    if run_daily_backup(&env).await.is_err() {
+        console_error!("daily portal backup failed");
+    }
 }

@@ -38,10 +38,25 @@ GOOGLE_SHEETS_EMBED_URL = ""
 
 [[d1_databases]]
 binding = "DB"
-database_name = "DB_Intake"
-database_id = "a7a6887f-05f6-49c0-88f4-551dae486a34"
+database_name = "sst-portal"
+database_id = "678557a3-10e0-425f-b053-a6f91d8a38d2"
 migrations_dir = "migrations"
 
 [[r2_buckets]]
 binding = "PORTAL_DOCS"
 bucket_name = "sst-portal-docs"
+
+[[d1_databases]]
+binding = "DB_BACKUP"
+database_name = "DB_Portal_Backup"
+database_id = "9c332052-ded4-482c-a14b-5f5564738e3f"
+
+[[kv_namespaces]]
+binding = "CACHE"
+id = "332788aef20842a3916b971cabad3407"
+
+[ai]
+binding = "AI"
+
+[triggers]
+crons = ["0 7 * * *"]

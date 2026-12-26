@@ -1198,6 +1198,9 @@ fn AdminCommandCenter(terminal_open: ReadSignal<bool>, set_terminal_open: WriteS
             let r = fetch_portal_role().await;
             if r.is_empty() && !session_token().is_empty() {
                 set_notice.set("That role secret was not recognized.".into());
+            } else if !r.is_empty() {
+                // Clear the "Checking…" toast so the Command Center shows the signed-in role.
+                set_notice.set(String::new());
             }
             let finance = matches!(r.as_str(), "owner" | "cfo");
             set_role.set(r.clone());

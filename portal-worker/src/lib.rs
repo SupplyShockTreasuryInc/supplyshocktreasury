@@ -14,6 +14,8 @@ pub mod tokens;
 pub mod validate;
 
 #[cfg(target_arch = "wasm32")]
+mod replica;
+#[cfg(target_arch = "wasm32")]
 mod runtime;
 
 pub const WATCHLIST_SEED: &str = include_str!("../data/watchlist_seed.json");
