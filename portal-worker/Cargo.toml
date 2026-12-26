@@ -1,0 +1,30 @@
+[package]
+name = "sst-portal-worker"
+version = "0.1.0"
+edition = "2021"
+description = "Supply Shock Treasury private portal Worker: application firewall, sanctions gate, and gated portal API"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+hex = "0.4"
+subtle = "2"
+getrandom = "0.2"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+worker = { version = "0.10", features = ["d1"] }
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+getrandom = { version = "0.2", features = ["js"] }
+console_error_panic_hook = "0.1"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1

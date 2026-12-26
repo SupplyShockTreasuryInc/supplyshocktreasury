@@ -9,6 +9,8 @@ mod ledger;
 mod ledger_model;
 #[cfg(feature = "private-ledger")]
 mod onchain_proof;
+#[cfg(feature = "private-portal")]
+mod investor_portal;
 
 const ISSUER: &str = "rGwxNtKCdveb5h57cS6d8ZodYGsDSu9dMA";
 #[cfg(not(feature = "private-ledger"))]
@@ -3635,16 +3637,52 @@ fn Portal() -> impl IntoView {
     }
 }
 
-#[cfg(not(feature = "private-ledger"))]
 #[component]
 fn App() -> impl IntoView {
-    view! { <PublicSite /> }
+    #[cfg(feature = "private-portal")]
+    {
+        let (portal_tick, set_portal_tick) = signal(0u32);
+        let on_portal_hash = Closure::<dyn FnMut(web_sys::Event)>::new(move |_: web_sys::Event| {
+            set_portal_tick.update(|n| *n = n.wrapping_add(1));
+        });
+        if let Some(window) = web_sys::window() {
+            let _ = window.add_event_listener_with_callback(
+                "hashchange",
+                on_portal_hash.as_ref().unchecked_ref(),
+            );
+            let _ = window.add_event_listener_with_callback(
+                "popstate",
+                on_portal_hash.as_ref().unchecked_ref(),
+            );
+        }
+        on_portal_hash.forget();
+        return view! {
+            {move || {
+                let _ = portal_tick.get();
+                if investor_portal::portal_route_active() {
+                    view! { <investor_portal::PortalRoot /> }.into_any()
+                } else {
+                    public_or_ledger().into_any()
+                }
+            }}
+        }
+        .into_any();
+    }
+    #[cfg(not(feature = "private-portal"))]
+    {
+        public_or_ledger().into_any()
+    }
 }
 
-#[cfg(feature = "private-ledger")]
-#[component]
-fn App() -> impl IntoView {
-    view! { <ledger::PrivateRoot /> }
+fn public_or_ledger() -> impl IntoView {
+    #[cfg(feature = "private-ledger")]
+    {
+        view! { <ledger::PrivateRoot /> }
+    }
+    #[cfg(not(feature = "private-ledger"))]
+    {
+        view! { <PublicSite /> }
+    }
 }
 
 /// Public marketing site: Home, Documents, and Contact. Unchanged when the
@@ -3784,9 +3822,25 @@ pub(crate) fn PublicSite() -> impl IntoView {
                 </div>
                 <p>"SEC Regulation D, Rule 506(c). SST tokens are restricted non-voting securities. They have not been registered under the Securities Act of 1933 or any state securities law. They are not common stock and do not convert into common stock. They are not listed on any public exchange or decentralized exchange. SST must be held for 12 months under Rule 144. This offering is made only to verified accredited investors. You may lose your entire investment. Funds may be spent as soon as a subscription is accepted. The SEC has not approved or disapproved this offering. Any representation to the contrary is a criminal offense."</p>
                 <p>"Supply Shock Treasury, Inc. | P26000053379 | EIN 43-2801485 | DeFuniak Springs, Florida"</p>
+                <EmployeeLoginLink />
             </footer>
             </Show>
         </div>
+    }
+}
+
+/// Employee Login link for the site footer only (never the hamburger menu).
+/// Compiled only with the default-off `private-portal` feature, so the default
+/// production build contains no link and no portal strings.
+#[component]
+fn EmployeeLoginLink() -> impl IntoView {
+    #[cfg(feature = "private-portal")]
+    {
+        view! { <p class="employee-login"><a href="#portal-admin">"Employee Login"</a></p> }.into_any()
+    }
+    #[cfg(not(feature = "private-portal"))]
+    {
+        ().into_any()
     }
 }
 
