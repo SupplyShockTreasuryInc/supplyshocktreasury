@@ -572,7 +572,6 @@ fn SiteNav(page: ReadSignal<&'static str>, set_page: WriteSignal<&'static str>) 
 
 const CONTACT_TOPICS: &[&str] = &[
     "Accredited Investor Inquiry",
-    "Offering Documents / PPM",
     "General / Corporate Inquiry",
 ];
 const CONTACT_RECEIVED: &str = "Your inquiry has been received. We will respond to your email directly.";
