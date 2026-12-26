@@ -3813,9 +3813,25 @@ pub(crate) fn PublicSite() -> impl IntoView {
                 </div>
                 <p>"SEC Regulation D, Rule 506(c). SST tokens are restricted non-voting securities. They have not been registered under the Securities Act of 1933 or any state securities law. They are not common stock and do not convert into common stock. They are not listed on any public exchange or decentralized exchange. SST must be held for 12 months under Rule 144. This offering is made only to verified accredited investors. You may lose your entire investment. Funds may be spent as soon as a subscription is accepted. The SEC has not approved or disapproved this offering. Any representation to the contrary is a criminal offense."</p>
                 <p>"Supply Shock Treasury, Inc. | P26000053379 | EIN 43-2801485 | DeFuniak Springs, Florida"</p>
+                <EmployeeLoginLink />
             </footer>
             </Show>
         </div>
+    }
+}
+
+/// Employee Login link for the site footer only (never the hamburger menu).
+/// Compiled only with the default-off `private-portal` feature, so the default
+/// production build contains no link and no portal strings.
+#[component]
+fn EmployeeLoginLink() -> impl IntoView {
+    #[cfg(feature = "private-portal")]
+    {
+        view! { <p class="employee-login"><a href="#portal-admin">"Employee Login"</a></p> }.into_any()
+    }
+    #[cfg(not(feature = "private-portal"))]
+    {
+        ().into_any()
     }
 }
 

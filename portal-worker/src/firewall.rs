@@ -45,6 +45,7 @@ pub const ROUTES: &[Route] = &[
     Route { method: "POST", pattern: "/api/portal/timesheets/clock-out", body: BodyKind::Json, max_bytes: JSON_MAX },
     Route { method: "POST", pattern: "/api/portal/timesheets/:id/edit", body: BodyKind::Json, max_bytes: JSON_MAX },
     Route { method: "GET", pattern: "/api/portal/settings", body: BodyKind::None, max_bytes: 0 },
+    Route { method: "GET", pattern: "/api/portal/me", body: BodyKind::None, max_bytes: 0 },
     Route { method: "POST", pattern: "/api/portal/settings", body: BodyKind::Json, max_bytes: JSON_MAX },
     Route { method: "GET", pattern: "/api/portal/mercury/accounts", body: BodyKind::None, max_bytes: 0 },
     Route { method: "GET", pattern: "/api/portal/mercury/transactions", body: BodyKind::None, max_bytes: 0 },
@@ -126,6 +127,8 @@ mod tests {
     fn allowlists_known_routes_only() {
         assert!(match_route("POST", "/api/portal/view").is_some());
         assert!(match_route("GET", "/api/portal/investors").is_some());
+        assert!(match_route("GET", "/api/portal/me").is_some());
+        assert!(match_route("POST", "/api/portal/me").is_none());
         assert!(match_route("POST", "/api/portal/investors/inv_1/rotate").is_some());
         assert!(match_route("GET", "/api/portal/view").is_none());
         assert!(match_route("POST", "/api/portal/unknown").is_none());

@@ -115,6 +115,7 @@ async fn dispatch(
             edit_timesheet(req, env, db, ip, param(params, "id").unwrap_or("")).await
         }
         ("GET", "/api/portal/settings") => get_settings(req, env, db, ip).await,
+        ("GET", "/api/portal/me") => whoami(req, env).await,
         ("POST", "/api/portal/settings") => update_settings(req, env, db, ip).await,
         ("GET", "/api/portal/mercury/accounts") => mercury_accounts(req, env, db, ip).await,
         ("GET", "/api/portal/mercury/transactions") => mercury_transactions(req, env, db, ip).await,
@@ -1368,6 +1369,26 @@ async fn edit_timesheet(req: &mut Request, env: &Env, db: &D1Database, ip: &str,
     }
     audit(db, role, "timesheet_edit", &id, "edited timesheet", ip).await?;
     json_response(200, json!({"ok": true}), None)
+}
+
+/// Read-only role check for the signed-in bearer. Returns the caller's own role
+/// (owner, cfo, or staff) so the frontend can show role-specific UI. Writes nothing.
+async fn whoami(req: &Request, env: &Env) -> Result<Response> {
+    let role = actor_role(req, env);
+    if matches!(role, Role::Owner | Role::Cfo | Role::Staff) {
+        json_response(
+            200,
+            json!({
+                "ok": true,
+                "role": role.as_str(),
+                "display_name": role.display_name(),
+                "title": role.title(),
+            }),
+            None,
+        )
+    } else {
+        json_response(401, json!({"error": "unauthorized"}), None)
+    }
 }
 
 async fn get_settings(req: &mut Request, env: &Env, db: &D1Database, ip: &str) -> Result<Response> {
