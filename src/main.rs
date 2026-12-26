@@ -628,7 +628,7 @@ const CONTACT_STATES: &[&str] = &[
     "District of Columbia",
     "Outside the US",
 ];
-const CONTACT_RECEIVED: &str = "Your inquiry has been received. We will respond to your email directly.";
+const CONTACT_RECEIVED: &str = "Your email has been received and will be addressed in the order it was received. We look forward to being in contact with you soon.";
 const CONTACT_TURNSTILE_NEEDED: &str = "Please complete the verification check, then send your message.";
 const CONTACT_SEND_FAILED: &str = "The inquiry could not be sent. Please try again later.";
 
@@ -650,12 +650,21 @@ fn ContactPage() -> impl IntoView {
     let (busy, set_busy) = signal(false);
     let (error, set_error) = signal(String::new());
     let (sent, set_sent) = signal(false);
+    let close_ref = NodeRef::<leptos::html::Button>::new();
 
     Effect::new(move |_| {
         if sent.get() {
             turnstile_remove();
             set_ts_token.set(String::new());
             set_ts_msg.set(String::new());
+            set_timeout(
+                move || {
+                    if let Some(btn) = close_ref.get_untracked() {
+                        let _ = btn.focus();
+                    }
+                },
+                std::time::Duration::from_millis(0),
+            );
         } else {
             set_ts_token.set(String::new());
             set_ts_msg.set(String::new());
@@ -670,7 +679,7 @@ fn ContactPage() -> impl IntoView {
     });
 
     let send = move |_| {
-        if busy.get_untracked() {
+        if busy.get_untracked() || sent.get_untracked() {
             return;
         }
         let n = name.get_untracked().trim().to_string();
@@ -761,10 +770,26 @@ fn ContactPage() -> impl IntoView {
         });
     };
 
-    let send_another = move |_| {
-        set_sent.set(false);
+    let close_received = move |_| {
+        set_name.set(String::new());
+        set_email.set(String::new());
+        set_topic.set(CONTACT_TOPICS[0].to_string());
+        set_state.set(String::new());
+        set_message.set(String::new());
+        set_name_err.set(String::new());
+        set_email_err.set(String::new());
+        set_topic_err.set(String::new());
+        set_message_err.set(String::new());
         set_error.set(String::new());
         set_busy.set(false);
+        set_sent.set(false);
+    };
+
+    let on_received_keydown = move |ev: web_sys::KeyboardEvent| {
+        if ev.key() == "Escape" {
+            ev.prevent_default();
+            close_received(());
+        }
     };
 
     view! {
@@ -781,34 +806,35 @@ fn ContactPage() -> impl IntoView {
             </div>
 
             <Show when=move || sent.get()>
-                <div class="contact-success" role="status">
-                    <p>{CONTACT_RECEIVED}</p>
-                    <button class="btn" type="button" on:click=send_another>"Send another message"</button>
+                <div class="contact-modal-backdrop" on:click=move |_| close_received(())>
+                    <div class="contact-modal" role="dialog" aria-modal="true" aria-labelledby="contact-received-text" tabindex="-1" on:keydown=on_received_keydown on:click=move |ev| ev.stop_propagation()>
+                        <p id="contact-received-text">{CONTACT_RECEIVED}</p>
+                        <button class="btn" id="contact-received-close" type="button" node_ref=close_ref on:click=move |_| close_received(())>"Close"</button>
+                    </div>
                 </div>
             </Show>
 
-            <Show when=move || !sent.get()>
-                <h3 class="contact-sub">"Inquiry"</h3>
-                <Show when=move || !error.get().is_empty()>
-                    <p class="contact-error" role="alert">{move || error.get()}</p>
-                </Show>
-                <form class="contact-form" novalidate on:submit=move |ev| { ev.prevent_default(); send(()); }>
+            <h3 class="contact-sub">"Inquiry"</h3>
+            <Show when=move || !error.get().is_empty()>
+                <p class="contact-error" role="alert">{move || error.get()}</p>
+            </Show>
+            <form class="contact-form" novalidate on:submit=move |ev| { ev.prevent_default(); send(()); }>
                     <div class="form-grid">
                         <div class="field">
                             <label for="c-name">"Full Name"</label>
-                            <input id="c-name" type="text" autocomplete="name" prop:value=move || name.get() on:input=move |ev| { set_name.set(event_target_value(&ev)); set_name_err.set(String::new()); } aria-invalid=move || (!name_err.get().is_empty()).to_string() aria-describedby="c-name-err" disabled=move || busy.get() />
+                            <input id="c-name" type="text" autocomplete="name" prop:value=move || name.get() on:input=move |ev| { set_name.set(event_target_value(&ev)); set_name_err.set(String::new()); } aria-invalid=move || (!name_err.get().is_empty()).to_string() aria-describedby="c-name-err" disabled=move || busy.get() || sent.get() />
                             <p class="field-error" id="c-name-err" role="alert">{move || name_err.get()}</p>
                         </div>
                         <div class="field">
                             <label for="c-email">"Email Address"</label>
-                            <input id="c-email" type="email" autocomplete="email" prop:value=move || email.get() on:input=move |ev| { set_email.set(event_target_value(&ev)); set_email_err.set(String::new()); } aria-invalid=move || (!email_err.get().is_empty()).to_string() aria-describedby="c-email-err" disabled=move || busy.get() />
+                            <input id="c-email" type="email" autocomplete="email" prop:value=move || email.get() on:input=move |ev| { set_email.set(event_target_value(&ev)); set_email_err.set(String::new()); } aria-invalid=move || (!email_err.get().is_empty()).to_string() aria-describedby="c-email-err" disabled=move || busy.get() || sent.get() />
                             <p class="field-error" id="c-email-err" role="alert">{move || email_err.get()}</p>
                         </div>
                     </div>
                     <div class="form-grid">
                         <div class="field">
                             <label for="c-topic">"Inquiry Topic"</label>
-                            <select id="c-topic" prop:value=move || topic.get() on:change=move |ev| { set_topic.set(event_target_value(&ev)); set_topic_err.set(String::new()); } aria-invalid=move || (!topic_err.get().is_empty()).to_string() aria-describedby="c-topic-err" disabled=move || busy.get()>
+                            <select id="c-topic" prop:value=move || topic.get() on:change=move |ev| { set_topic.set(event_target_value(&ev)); set_topic_err.set(String::new()); } aria-invalid=move || (!topic_err.get().is_empty()).to_string() aria-describedby="c-topic-err" disabled=move || busy.get() || sent.get()>
                                 {CONTACT_TOPICS.iter().map(|opt| {
                                     let opt = *opt;
                                     view! { <option value=opt selected=move || topic.get() == opt>{opt}</option> }
@@ -818,7 +844,7 @@ fn ContactPage() -> impl IntoView {
                         </div>
                         <div class="field">
                             <label for="c-state">"State"</label>
-                            <select id="c-state" prop:value=move || state.get() on:change=move |ev| { set_state.set(event_target_value(&ev)); } disabled=move || busy.get()>
+                            <select id="c-state" prop:value=move || state.get() on:change=move |ev| { set_state.set(event_target_value(&ev)); } disabled=move || busy.get() || sent.get()>
                                 <option value="" selected=move || state.get().is_empty()>"Select state (optional)"</option>
                                 {CONTACT_STATES.iter().map(|opt| {
                                     let opt = *opt;
@@ -828,18 +854,17 @@ fn ContactPage() -> impl IntoView {
                         </div>
                     </div>
                     <label for="c-message">"Message"</label>
-                    <textarea id="c-message" rows="6" prop:value=move || message.get() on:input=move |ev| { set_message.set(event_target_value(&ev)); set_message_err.set(String::new()); } aria-invalid=move || (!message_err.get().is_empty()).to_string() aria-describedby="c-message-err" disabled=move || busy.get()></textarea>
+                    <textarea id="c-message" rows="6" prop:value=move || message.get() on:input=move |ev| { set_message.set(event_target_value(&ev)); set_message_err.set(String::new()); } aria-invalid=move || (!message_err.get().is_empty()).to_string() aria-describedby="c-message-err" disabled=move || busy.get() || sent.get()></textarea>
                     <p class="field-error" id="c-message-err" role="alert">{move || message_err.get()}</p>
                     <div class="turnstile-wrap">
                         <div id="turnstile-contact" class="turnstile-box"></div>
                         <p class="field-error" id="turnstile-contact-msg" role="status">{move || ts_msg.get()}</p>
                     </div>
                     <div class="row" style="margin-top:14px;">
-                        <button class="btn" type="submit" disabled=move || busy.get()>{move || if busy.get() { "Sending..." } else { "Send Message" }}</button>
+                        <button class="btn" type="submit" disabled=move || busy.get() || sent.get()>{move || if busy.get() { "Sending..." } else { "Send Message" }}</button>
                     </div>
                 </form>
                 <p class="note">"Do not include a Social Security number, password, or bank details in this form."</p>
-            </Show>
         </section>
     }
 }
@@ -1296,8 +1321,10 @@ button.topbar-btn:disabled { opacity:.55; cursor:default; }
 .contact-page .field-error:empty { display:none; }
 .contact-page input[aria-invalid=true], .contact-page select[aria-invalid=true], .contact-page textarea[aria-invalid=true] { border-color:#f5d400; }
 .contact-error { margin:10px 0 4px; padding:10px 12px; border:1px solid #f5d400; border-radius:6px; background:rgba(230,194,0,.12); color:#f5d400; font-size:14.5px; line-height:1.45; }
-.contact-success { margin:16px 0 4px; padding:14px 16px; border:1px solid var(--gold); border-radius:6px; background:rgba(197,160,89,.10); }
-.contact-success p { margin:0 0 12px; color:var(--text); font-size:15px; line-height:1.5; }
+.contact-modal-backdrop { position:fixed; inset:0; z-index:60; background:rgba(3,8,18,.72); display:flex; align-items:center; justify-content:center; padding:16px; }
+.contact-modal { width:100%; max-width:480px; background:var(--card); border:1px solid var(--gold); border-radius:6px; box-shadow:0 12px 32px rgba(0,0,0,.55); padding:22px 24px 18px; color:var(--text); }
+.contact-modal p { margin:0 0 16px; color:var(--text); font-size:15.5px; line-height:1.55; }
+.contact-modal .btn { min-width:96px; }
 textarea { width:100%; background:#08192c; color:var(--text); border:1px solid var(--line); border-radius:4px; padding:8px 10px; font-family:inherit; font-size:14px; resize:vertical; }
 
 /* Documents page and view-only viewer */
