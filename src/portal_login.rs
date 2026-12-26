@@ -165,6 +165,11 @@ pub(super) const LOGIN_CSS: &str = r#"
 .login-card h2 { margin-bottom: 6px; }
 .login-card form { display:flex; flex-direction:column; gap:6px; }
 .login-card input { width:100%; box-sizing:border-box; }
+/* Dark-themed fields on the Employee Login, First-Time Setup, Security, and Team Accounts forms. */
+.portal-shell input[type=text], .portal-shell input[type=password], .portal-shell input[type=email] { width:100%; box-sizing:border-box; background:#08192c; color:var(--text); border:1px solid var(--line); border-radius:4px; padding:8px 10px; font-family:inherit; font-size:14px; caret-color:var(--gold); }
+.portal-shell input[type=text]:focus, .portal-shell input[type=password]:focus, .portal-shell input[type=email]:focus { outline:none; border-color:var(--gold); box-shadow:0 0 0 2px rgba(197,160,89,0.18); }
+.portal-shell input[readonly] { color:var(--muted); }
+.portal-shell input:-webkit-autofill, .portal-shell input:-webkit-autofill:hover, .portal-shell input:-webkit-autofill:focus, .portal-shell input:-webkit-autofill:active { -webkit-box-shadow:0 0 0 1000px #08192c inset !important; box-shadow:0 0 0 1000px #08192c inset !important; -webkit-text-fill-color:var(--text) !important; caret-color:var(--gold); border:1px solid var(--line); transition:background-color 99999s ease-in-out 0s; }
 .login-card .btn, .login-card .btn-passkey { width:100%; margin-top:10px; text-align:center; }
 .btn-passkey { appearance:none; border:1px solid var(--gold); background:rgba(197,160,89,0.10); color:var(--gold); font-family:inherit; font-size:15px; padding:10px 14px; border-radius:6px; cursor:pointer; letter-spacing:0.03em; }
 .btn-passkey:hover { background:rgba(197,160,89,0.22); }
