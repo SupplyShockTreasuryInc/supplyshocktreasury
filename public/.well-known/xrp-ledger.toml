@@ -9,11 +9,6 @@ name = "Official SST Issuer Account"
 desc = "Dedicated SST issuer account. RequireAuth and Allow Trust Line Clawback enabled. Signing key held in dedicated offline cold storage."
 
 [[ACCOUNTS]]
-address = "rsJqkPMsVRs9yvejsaoXXe9R48JuPAvdyz"
-name = "Company Account"
-desc = "Company account listed by Supply Shock Treasury, Inc."
-
-[[ACCOUNTS]]
 address = "rGbpCC4eukTzXzPY2ivXWiKKv4rjKwGyEj"
 name = "RLUSD Subscription Receivable Account"
 desc = "Subscriptions are accepted solely in RLUSD to this account. No destination tag is required unless the Company later gives written instructions."
