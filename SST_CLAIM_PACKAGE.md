@@ -15,22 +15,22 @@ All six fields pre-filled cleanly as copy-paste text for the SST Issuer Account:
 - Additional information: `Official SST token issuer on the XRP Ledger (12,500,000 fixed supply, RequireAuth and Allow Trust Line Clawback enabled, Regulation D Rule 506(c) restricted securities for verified accredited investors). Two-way domain link verified via https://supplyshocktreasury.com/.well-known/xrp-ledger.toml.`
 - Your email address: `cfo@supplyshocktreasury.com`
 
-### PENDING — CFO XRP Account Entry (Waiting on Owner's `r`-Address)
+### PENDING — Treasurer XRP Account Entry (Waiting on Owner's `r`-Address)
 
-**FLAG:** The CFO XRP account `r`-address is not yet known and is **not** currently listed as an active account in `public/.well-known/xrp-ledger.toml` (only a commented-out placeholder block is in place so the live TOML remains valid with no guessed address).
+**FLAG:** The Treasurer XRP account `r`-address is not yet known and is **not** currently listed as an active account in `public/.well-known/xrp-ledger.toml` (only a commented-out placeholder block is in place so the live TOML remains valid with no guessed address).
 
-Once you provide the CFO's XRP `r`-address, we will uncomment and insert it into `public/.well-known/xrp-ledger.toml` and you can submit this second XRPSCAN well-known account entry:
+Once you provide the Treasurer's XRP `r`-address, we will uncomment and insert it into `public/.well-known/xrp-ledger.toml` and you can submit this second XRPSCAN well-known account entry:
 
-- Account address: `[PENDING — OWNER TO PROVIDE CFO r-ADDRESS]`
-- Account Name: `Supply Shock Treasury, Inc. — CFO Account`
+- Account address: `[PENDING — OWNER TO PROVIDE TREASURER r-ADDRESS]`
+- Account Name: `Supply Shock Treasury, Inc. — Treasurer Account`
 - Domain: `supplyshocktreasury.com`
 - X/Twitter handle: `@SupplyShockTR`
-- Additional information: `Supply Shock Treasury, Inc. CFO account. Listed in https://supplyshocktreasury.com/.well-known/xrp-ledger.toml.`
+- Additional information: `Supply Shock Treasury, Inc. Treasurer account. Listed in https://supplyshocktreasury.com/.well-known/xrp-ledger.toml.`
 - Your email address: `cfo@supplyshocktreasury.com`
 
 ## 2. Updated `xrp-ledger.toml` (Plain-Text Copy for Diffing)
 
-Exact full plain-text contents of `public/.well-known/xrp-ledger.toml` (including the commented-out pending CFO block):
+Exact full plain-text contents of `public/.well-known/xrp-ledger.toml` (including the commented-out pending Treasurer block):
 
 ```toml
 [METADATA]
@@ -53,12 +53,12 @@ address = "rGbpCC4eukTzXzPY2ivXWiKKv4rjKwGyEj"
 name = "RLUSD Subscription Receivable Account"
 desc = "Subscriptions are accepted solely in RLUSD to this account. No destination tag is required unless the Company later gives written instructions."
 
-# PENDING: Paste the CFO's XRP r-address on the line below and remove the leading '#'
+# PENDING: Paste the Treasurer's XRP r-address on the line below and remove the leading '#'
 [[ACCOUNTS]]
 # address = "rXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
-name = "CFO"
-role = "cfo"
-desc = "Supply Shock Treasury, Inc. CFO account. Contact: cfo@supplyshocktreasury.com."
+name = "Treasurer"
+role = "treasurer"
+desc = "Supply Shock Treasury, Inc. Treasurer account. Contact: cfo@supplyshocktreasury.com."
 
 [[TOKENS]]
 issuer = "rGwxNtKCdveb5h57cS6d8ZodYGsDSu9dMA"
@@ -96,7 +96,7 @@ Google Search Console is not connected to this bot, and Google's Search Console 
 
 ## 4. Remaining Manual Steps Checklist
 
-- Provide the CFO's XRP account address (`r`-address) so we can uncomment and push the CFO `[[ACCOUNTS]]` entry in `public/.well-known/xrp-ledger.toml` and generate its pre-filled XRPSCAN submission link with `cfo@supplyshocktreasury.com`.
+- Provide the Treasurer's XRP account address (`r`-address) so we can uncomment and push the Treasurer `[[ACCOUNTS]]` entry in `public/.well-known/xrp-ledger.toml` and generate its pre-filled XRPSCAN submission link with `cfo@supplyshocktreasury.com`.
 - Run **URL Inspection -> Request Indexing** for `https://supplyshocktreasury.com/` in Google Search Console (Section 3 above).
 - Wait for XRPSCAN manual review of the submitted SST Issuer Account (`rGwxNtKCdveb5h57cS6d8ZodYGsDSu9dMA`) display-name request.
 - Optionally submit an XRPSCAN entry for the RLUSD subscription receivable account (`rGbpCC4eukTzXzPY2ivXWiKKv4rjKwGyEj`).
