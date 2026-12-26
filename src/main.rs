@@ -574,6 +574,60 @@ const CONTACT_TOPICS: &[&str] = &[
     "Accredited Investor Inquiry",
     "General / Corporate Inquiry",
 ];
+const CONTACT_STATES: &[&str] = &[
+    "Alabama",
+    "Alaska",
+    "Arizona",
+    "Arkansas",
+    "California",
+    "Colorado",
+    "Connecticut",
+    "Delaware",
+    "Florida",
+    "Georgia",
+    "Hawaii",
+    "Idaho",
+    "Illinois",
+    "Indiana",
+    "Iowa",
+    "Kansas",
+    "Kentucky",
+    "Louisiana",
+    "Maine",
+    "Maryland",
+    "Massachusetts",
+    "Michigan",
+    "Minnesota",
+    "Mississippi",
+    "Missouri",
+    "Montana",
+    "Nebraska",
+    "Nevada",
+    "New Hampshire",
+    "New Jersey",
+    "New Mexico",
+    "New York",
+    "North Carolina",
+    "North Dakota",
+    "Ohio",
+    "Oklahoma",
+    "Oregon",
+    "Pennsylvania",
+    "Rhode Island",
+    "South Carolina",
+    "South Dakota",
+    "Tennessee",
+    "Texas",
+    "Utah",
+    "Vermont",
+    "Virginia",
+    "Washington",
+    "West Virginia",
+    "Wisconsin",
+    "Wyoming",
+    "District of Columbia",
+    "Outside the US",
+];
 const CONTACT_RECEIVED: &str = "Your inquiry has been received. We will respond to your email directly.";
 const CONTACT_TURNSTILE_NEEDED: &str = "Please complete the verification check, then send your message.";
 const CONTACT_SEND_FAILED: &str = "The inquiry could not be sent. Please try again later.";
@@ -585,6 +639,7 @@ fn ContactPage() -> impl IntoView {
     let (name, set_name) = signal(String::new());
     let (email, set_email) = signal(String::new());
     let (topic, set_topic) = signal(CONTACT_TOPICS[0].to_string());
+    let (state, set_state) = signal(String::new());
     let (message, set_message) = signal(String::new());
     let (name_err, set_name_err) = signal(String::new());
     let (email_err, set_email_err) = signal(String::new());
@@ -621,6 +676,7 @@ fn ContactPage() -> impl IntoView {
         let n = name.get_untracked().trim().to_string();
         let e = email.get_untracked().trim().to_string();
         let t = topic.get_untracked().trim().to_string();
+        let s = state.get_untracked();
         let m = message.get_untracked().trim().to_string();
         set_name_err.set(if n.is_empty() {
             "Enter your full name.".into()
@@ -676,11 +732,12 @@ fn ContactPage() -> impl IntoView {
         set_busy.set(true);
         set_error.set(String::new());
         spawn_local(async move {
-            match api_contact(&n, &e, &t, &m, &ts).await {
+            match api_contact(&n, &e, &t, &s, &m, &ts).await {
                 Ok(_) => {
                     set_name.set(String::new());
                     set_email.set(String::new());
                     set_topic.set(CONTACT_TOPICS[0].to_string());
+                    set_state.set(String::new());
                     set_message.set(String::new());
                     set_name_err.set(String::new());
                     set_email_err.set(String::new());
@@ -748,14 +805,28 @@ fn ContactPage() -> impl IntoView {
                             <p class="field-error" id="c-email-err" role="alert">{move || email_err.get()}</p>
                         </div>
                     </div>
-                    <label for="c-topic">"Inquiry Topic"</label>
-                    <select id="c-topic" prop:value=move || topic.get() on:change=move |ev| { set_topic.set(event_target_value(&ev)); set_topic_err.set(String::new()); } aria-invalid=move || (!topic_err.get().is_empty()).to_string() aria-describedby="c-topic-err" disabled=move || busy.get()>
-                        {CONTACT_TOPICS.iter().map(|opt| {
-                            let opt = *opt;
-                            view! { <option value=opt selected=move || topic.get() == opt>{opt}</option> }
-                        }).collect_view()}
-                    </select>
-                    <p class="field-error" id="c-topic-err" role="alert">{move || topic_err.get()}</p>
+                    <div class="form-grid">
+                        <div class="field">
+                            <label for="c-topic">"Inquiry Topic"</label>
+                            <select id="c-topic" prop:value=move || topic.get() on:change=move |ev| { set_topic.set(event_target_value(&ev)); set_topic_err.set(String::new()); } aria-invalid=move || (!topic_err.get().is_empty()).to_string() aria-describedby="c-topic-err" disabled=move || busy.get()>
+                                {CONTACT_TOPICS.iter().map(|opt| {
+                                    let opt = *opt;
+                                    view! { <option value=opt selected=move || topic.get() == opt>{opt}</option> }
+                                }).collect_view()}
+                            </select>
+                            <p class="field-error" id="c-topic-err" role="alert">{move || topic_err.get()}</p>
+                        </div>
+                        <div class="field">
+                            <label for="c-state">"State"</label>
+                            <select id="c-state" prop:value=move || state.get() on:change=move |ev| { set_state.set(event_target_value(&ev)); } disabled=move || busy.get()>
+                                <option value="" selected=move || state.get().is_empty()>"Select state (optional)"</option>
+                                {CONTACT_STATES.iter().map(|opt| {
+                                    let opt = *opt;
+                                    view! { <option value=opt selected=move || state.get() == opt>{opt}</option> }
+                                }).collect_view()}
+                            </select>
+                        </div>
+                    </div>
                     <label for="c-message">"Message"</label>
                     <textarea id="c-message" rows="6" prop:value=move || message.get() on:input=move |ev| { set_message.set(event_target_value(&ev)); set_message_err.set(String::new()); } aria-invalid=move || (!message_err.get().is_empty()).to_string() aria-describedby="c-message-err" disabled=move || busy.get()></textarea>
                     <p class="field-error" id="c-message-err" role="alert">{move || message_err.get()}</p>
@@ -1742,11 +1813,12 @@ async fn api_register(email: &str, password: &str, details: &Details, categories
 }
 
 /// Posts a public inquiry to the intake Worker. Success is HTTP 200 with `{ok:true, message}`.
-async fn api_contact(name: &str, email: &str, topic: &str, message: &str, turnstile_token: &str) -> Result<String, ApiError> {
+async fn api_contact(name: &str, email: &str, topic: &str, state: &str, message: &str, turnstile_token: &str) -> Result<String, ApiError> {
     let body = serde_json::json!({
         "name": name,
         "email": email,
         "topic": topic,
+        "state": state,
         "message": message,
         "turnstile_token": turnstile_token,
     })
