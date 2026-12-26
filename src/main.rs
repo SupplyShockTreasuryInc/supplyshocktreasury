@@ -3,7 +3,18 @@ use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::spawn_local;
 
+#[cfg(feature = "private-ledger")]
+mod ledger;
+#[cfg(feature = "private-ledger")]
+mod ledger_model;
+#[cfg(feature = "private-ledger")]
+mod onchain_proof;
+
 const ISSUER: &str = "rGwxNtKCdveb5h57cS6d8ZodYGsDSu9dMA";
+#[cfg(not(feature = "private-ledger"))]
+const HOLD_PERIOD_COPY: &str = "SST is a restricted security. It must be held for 12 months from the date the Company accepts the subscription, under Rule 144. The year is the floor. After that, a transfer still needs the Company right of first refusal, a transfer joinder, and an authorized XRP Ledger wallet. RequireAuth is on. A random wallet cannot hold SST.";
+#[cfg(feature = "private-ledger")]
+const HOLD_PERIOD_COPY: &str = "SST is a restricted security. It may not be sold or pledged for 12 months after full payment, under Rule 144. The year is the floor. After that, a transfer still needs the Company right of first refusal, a transfer joinder, and an authorized XRP Ledger wallet. RequireAuth is on. A random wallet cannot hold SST.";
 const RLUSD: &str = "rGbpCC4eukTzXzPY2ivXWiKKv4rjKwGyEj";
 const ELIGIBILITY_OPEN: bool = true;
 // ---------------------------------------------------------------------------
@@ -3615,8 +3626,22 @@ fn Portal() -> impl IntoView {
     }
 }
 
+#[cfg(not(feature = "private-ledger"))]
 #[component]
 fn App() -> impl IntoView {
+    view! { <PublicSite /> }
+}
+
+#[cfg(feature = "private-ledger")]
+#[component]
+fn App() -> impl IntoView {
+    view! { <ledger::PrivateRoot /> }
+}
+
+/// Public marketing site: Home, Documents, and Contact. Unchanged when the
+/// private ledger feature is off.
+#[component]
+pub(crate) fn PublicSite() -> impl IntoView {
     let (page, set_page) = signal(page_from_hash());
     let ui = SessionUi::new();
     provide_context(ui);
@@ -3682,7 +3707,7 @@ fn App() -> impl IntoView {
                 <div class="tri"></div>
                 <div>
                     <h2>"12-Month Hold"</h2>
-                    <p>"SST is a restricted security. It must be held for 12 months from the date the Company accepts the subscription, under Rule 144. The year is the floor. After that, a transfer still needs the Company right of first refusal, a transfer joinder, and an authorized XRP Ledger wallet. RequireAuth is on. A random wallet cannot hold SST."</p>
+                    <p>{HOLD_PERIOD_COPY}</p>
                 </div>
             </section>
 
