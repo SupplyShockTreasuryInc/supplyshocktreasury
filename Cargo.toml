@@ -23,14 +23,14 @@ serde_json = "1"
 # Production `trunk build --release` uses the default features, so private-ledger
 # is compiled into the live site. The Treasury Balances page is public:
 # /treasury, /#treasury, and /#ledger open it for any visitor.
-default = ["private-ledger"]
+default = ["private-ledger", "private-portal"]
 # Local testing only: points the intake at the local sst-intake worker (wrangler dev).
 local-intake = []
 # Private treasury ledger and on-chain proof widget.
 private-ledger = []
-# Private investor portal and admin command center. Default off.
-# Production `trunk build --release` does not enable this flag, so the live site
-# publishes no portal route, link, or compiled portal code. Enable locally with:
+# Private investor portal and admin command center. Enabled in the default
+# production build, so the live site shows the footer Employee Login link and
+# serves /#portal-admin and /#investor/<token>. Enable locally with:
 #   trunk serve --features private-portal
 #   cargo check --locked --target wasm32-unknown-unknown --features private-portal
 private-portal = []
