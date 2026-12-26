@@ -15,22 +15,20 @@ All six fields pre-filled cleanly as copy-paste text for the SST Issuer Account:
 - Additional information: `Official SST token issuer on the XRP Ledger (12,500,000 fixed supply, RequireAuth and Allow Trust Line Clawback enabled, Regulation D Rule 506(c) restricted securities for verified accredited investors). Two-way domain link verified via https://supplyshocktreasury.com/.well-known/xrp-ledger.toml.`
 - Your email address: `cfo@supplyshocktreasury.com`
 
-### PENDING — Treasurer XRP Account Entry (Waiting on Owner's `r`-Address)
+### Treasurer XRP Account Entry (`rsJqkPMsVRs9yvejsaoXXe9R48JuPAvdyz`)
 
-**FLAG:** The Treasurer XRP account `r`-address is not yet known and is **not** currently listed as an active account in `public/.well-known/xrp-ledger.toml` (only a commented-out placeholder block is in place so the live TOML remains valid with no guessed address).
+Active in `public/.well-known/xrp-ledger.toml` (`name = "Treasurer"`, `role = "treasurer"`). Copy-paste fields for XRPSCAN:
 
-Once you provide the Treasurer's XRP `r`-address, we will uncomment and insert it into `public/.well-known/xrp-ledger.toml` and you can submit this second XRPSCAN well-known account entry:
-
-- Account address: `[PENDING — OWNER TO PROVIDE TREASURER r-ADDRESS]`
+- Account address: `rsJqkPMsVRs9yvejsaoXXe9R48JuPAvdyz`
 - Account Name: `Supply Shock Treasury, Inc. — Treasurer Account`
 - Domain: `supplyshocktreasury.com`
 - X/Twitter handle: `@SupplyShockTR`
-- Additional information: `Supply Shock Treasury, Inc. Treasurer account. Listed in https://supplyshocktreasury.com/.well-known/xrp-ledger.toml.`
+- Additional information: `Supply Shock Treasury, Inc. Treasurer account. Holds the 2,500,000 SST corporate treasury buffer (2,500,000 for sale, 2,500,000 reserve) plus working treasury liquidity. Listed in https://supplyshocktreasury.com/.well-known/xrp-ledger.toml.`
 - Your email address: `cfo@supplyshocktreasury.com`
 
 ## 2. Updated `xrp-ledger.toml` (Plain-Text Copy for Diffing)
 
-Exact full plain-text contents of `public/.well-known/xrp-ledger.toml` (including the commented-out pending Treasurer block):
+Exact full plain-text contents of `public/.well-known/xrp-ledger.toml` (with the active `Treasurer` entry):
 
 ```toml
 [METADATA]
@@ -53,12 +51,11 @@ address = "rGbpCC4eukTzXzPY2ivXWiKKv4rjKwGyEj"
 name = "RLUSD Subscription Receivable Account"
 desc = "Subscriptions are accepted solely in RLUSD to this account. No destination tag is required unless the Company later gives written instructions."
 
-# PENDING: Paste the Treasurer's XRP r-address on the line below and remove the leading '#'
 [[ACCOUNTS]]
-# address = "rXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+address = "rsJqkPMsVRs9yvejsaoXXe9R48JuPAvdyz"
 name = "Treasurer"
 role = "treasurer"
-desc = "Supply Shock Treasury, Inc. Treasurer account. Contact: cfo@supplyshocktreasury.com."
+desc = "Supply Shock Treasury, Inc. Treasurer account. Holds the 2,500,000 SST corporate treasury buffer (2,500,000 for sale, 2,500,000 reserve) plus working treasury liquidity. Contact: cfo@supplyshocktreasury.com."
 
 [[TOKENS]]
 issuer = "rGwxNtKCdveb5h57cS6d8ZodYGsDSu9dMA"
