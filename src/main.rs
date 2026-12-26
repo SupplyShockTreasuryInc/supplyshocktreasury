@@ -628,7 +628,7 @@ const CONTACT_STATES: &[&str] = &[
     "District of Columbia",
     "Outside the US",
 ];
-const CONTACT_RECEIVED: &str = "Your email has been received and will be addressed in the order it was received. We look forward to being in contact with you soon.";
+const CONTACT_RECEIVED: &str = "Thank you for contacting Supply Shock Treasury, Inc. Your inquiry has been received and is being reviewed in the order submitted. A member of our team will follow up with you directly.";
 const CONTACT_TURNSTILE_NEEDED: &str = "Please complete the verification check, then send your message.";
 const CONTACT_SEND_FAILED: &str = "The inquiry could not be sent. Please try again later.";
 
