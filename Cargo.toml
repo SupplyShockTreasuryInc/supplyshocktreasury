@@ -29,6 +29,12 @@ local-intake = []
 #   trunk serve --features private-ledger
 #   cargo check --locked --target wasm32-unknown-unknown --features private-ledger
 private-ledger = []
+# Private investor portal and admin command center. Default off.
+# Production `trunk build --release` does not enable this flag, so the live site
+# publishes no portal route, link, or compiled portal code. Enable locally with:
+#   trunk serve --features private-portal
+#   cargo check --locked --target wasm32-unknown-unknown --features private-portal
+private-portal = []
 
 [profile.release]
 opt-level = "z"

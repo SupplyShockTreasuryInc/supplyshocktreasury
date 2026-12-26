@@ -9,6 +9,8 @@ mod ledger;
 mod ledger_model;
 #[cfg(feature = "private-ledger")]
 mod onchain_proof;
+#[cfg(feature = "private-portal")]
+mod investor_portal;
 
 const ISSUER: &str = "rGwxNtKCdveb5h57cS6d8ZodYGsDSu9dMA";
 #[cfg(not(feature = "private-ledger"))]
@@ -3626,16 +3628,52 @@ fn Portal() -> impl IntoView {
     }
 }
 
-#[cfg(not(feature = "private-ledger"))]
 #[component]
 fn App() -> impl IntoView {
-    view! { <PublicSite /> }
+    #[cfg(feature = "private-portal")]
+    {
+        let (portal_tick, set_portal_tick) = signal(0u32);
+        let on_portal_hash = Closure::<dyn FnMut(web_sys::Event)>::new(move |_: web_sys::Event| {
+            set_portal_tick.update(|n| *n = n.wrapping_add(1));
+        });
+        if let Some(window) = web_sys::window() {
+            let _ = window.add_event_listener_with_callback(
+                "hashchange",
+                on_portal_hash.as_ref().unchecked_ref(),
+            );
+            let _ = window.add_event_listener_with_callback(
+                "popstate",
+                on_portal_hash.as_ref().unchecked_ref(),
+            );
+        }
+        on_portal_hash.forget();
+        return view! {
+            {move || {
+                let _ = portal_tick.get();
+                if investor_portal::portal_route_active() {
+                    view! { <investor_portal::PortalRoot /> }.into_any()
+                } else {
+                    public_or_ledger().into_any()
+                }
+            }}
+        }
+        .into_any();
+    }
+    #[cfg(not(feature = "private-portal"))]
+    {
+        public_or_ledger().into_any()
+    }
 }
 
-#[cfg(feature = "private-ledger")]
-#[component]
-fn App() -> impl IntoView {
-    view! { <ledger::PrivateRoot /> }
+fn public_or_ledger() -> impl IntoView {
+    #[cfg(feature = "private-ledger")]
+    {
+        view! { <ledger::PrivateRoot /> }
+    }
+    #[cfg(not(feature = "private-ledger"))]
+    {
+        view! { <PublicSite /> }
+    }
 }
 
 /// Public marketing site: Home, Documents, and Contact. Unchanged when the

@@ -1,0 +1,47 @@
+# Copy to wrangler.toml for local `wrangler dev` only.
+# Do NOT deploy this Worker until the owner explicitly says go live.
+# Never put secret values in this file.
+
+name = "sst-portal"
+main = "build/worker/shim.mjs"
+compatibility_date = "2026-12-26"
+workers_dev = false
+
+[build]
+command = "worker-build --release"
+
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.01
+
+[vars]
+OWNER_ALERT_EMAIL = "cfo@supplyshocktreasury.com"
+ALERT_FROM_EMAIL = "alerts@supplyshocktreasury.com"
+GROK_MODEL = "grok-4.7"
+ZOOM_MEETING_URL = ""
+GOOGLE_SHEETS_EMBED_URL = ""
+
+# Secrets (set with `wrangler secret put NAME` only after the owner says go):
+#   RESEND_API_KEY
+#   MERCURY_API_TOKEN
+#   GROK_API_KEY
+#   PORTAL_OWNER_TOKEN
+#   PORTAL_CFO_TOKEN
+#   PORTAL_STAFF_TOKEN
+
+[[d1_databases]]
+binding = "DB"
+database_name = "DB_Intake"
+database_id = "a7a6887f-05f6-49c0-88f4-551dae486a34"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "PORTAL_DOCS"
+bucket_name = "sst-portal-docs"
