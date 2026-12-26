@@ -7,6 +7,7 @@ pub mod alabama;
 pub mod dates;
 pub mod firewall;
 pub mod models;
+pub mod portal_auth;
 pub mod rate_limit;
 pub mod rbac;
 pub mod sanctions;

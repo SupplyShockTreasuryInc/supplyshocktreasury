@@ -15,6 +15,9 @@ use serde_json::{json, Value};
 use worker::*;
 use wasm_bindgen::JsValue;
 
+mod auth_routes;
+use auth_routes::*;
+
 const ALLOWED_ORIGIN: &str = "https://supplyshocktreasury.com";
 
 #[event(start)]
@@ -119,13 +122,27 @@ async fn dispatch(
             edit_timesheet(req, env, db, ip, param(params, "id").unwrap_or("")).await
         }
         ("GET", "/api/portal/settings") => get_settings(req, env, db, ip).await,
-        ("GET", "/api/portal/me") => whoami(req, env).await,
+        ("GET", "/api/portal/me") => whoami(req, env, db).await,
         ("POST", "/api/portal/settings") => update_settings(req, env, db, ip).await,
         ("GET", "/api/portal/mercury/accounts") => mercury_accounts(req, env, db, ip).await,
         ("GET", "/api/portal/mercury/transactions") => mercury_transactions(req, env, db, ip).await,
         ("POST", "/api/portal/payments/lookup") => payer_lookup(req, env, db, ip).await,
         ("POST", "/api/portal/assistant") => assistant(req, env, db, ip).await,
         ("GET", "/api/portal/audit") => list_audit(req, env, db, ip).await,
+        ("POST", "/api/portal/auth/check-username") => auth_check_username(req, db).await,
+        ("POST", "/api/portal/auth/setup-password") => auth_setup_password(req, db, ip).await,
+        ("POST", "/api/portal/auth/login") => auth_login(req, db, ip).await,
+        ("POST", "/api/portal/auth/logout") => auth_logout(req, env, db, ip).await,
+        ("POST", "/api/portal/auth/change-password") => auth_change_password(req, env, db, ip).await,
+        ("POST", "/api/portal/auth/passkey/register/options") => passkey_register_options(req, env, db).await,
+        ("POST", "/api/portal/auth/passkey/register/verify") => passkey_register_verify(req, env, db, ip).await,
+        ("POST", "/api/portal/auth/passkey/login/options") => passkey_login_options(req, db).await,
+        ("POST", "/api/portal/auth/passkey/login/verify") => passkey_login_verify(req, db, ip).await,
+        ("GET", "/api/portal/auth/passkeys") => passkey_list(req, env, db).await,
+        ("DELETE", "/api/portal/auth/passkeys/:id") => passkey_remove(req, env, db, ip, param(params, "id").unwrap_or("")).await,
+        ("GET", "/api/portal/users") => users_list(req, env, db).await,
+        ("POST", "/api/portal/users") => users_create(req, env, db, ip).await,
+        ("PATCH", "/api/portal/users/:id") => users_patch(req, env, db, ip, param(params, "id").unwrap_or("")).await,
         _ => not_found(None),
     }
 }
@@ -231,7 +248,7 @@ fn actor_role(req: &Request, env: &Env) -> Role {
 }
 
 async fn require(req: &Request, env: &Env, db: &crate::replica::Db, ip: &str, perm: Permission) -> Result<std::result::Result<Role, Response>> {
-    let role = actor_role(req, env);
+    let role = resolve_principal(req, env, db).await?.role;
     if allows(role, perm) {
         Ok(Ok(role))
     } else {
@@ -946,7 +963,7 @@ async fn clear_freeze(req: &mut Request, env: &Env, db: &crate::replica::Db, ip:
         Ok(r) => r,
         Err(resp) => {
             // Staff/CFO get 403 rather than a generic 401 when authenticated but not owner.
-            let role = actor_role(req, env);
+            let role = resolve_principal(req, env, db).await?.role;
             if matches!(role, Role::Cfo | Role::Staff) {
                 return json_response(403, json!({"error": "forbidden"}), None);
             }
@@ -1377,7 +1394,12 @@ async fn edit_timesheet(req: &mut Request, env: &Env, db: &crate::replica::Db, i
 
 /// Read-only role check for the signed-in bearer. Returns the caller's own role
 /// (owner, cfo, or staff) so the frontend can show role-specific UI. Writes nothing.
-async fn whoami(req: &Request, env: &Env) -> Result<Response> {
+async fn whoami(req: &Request, env: &Env, db: &crate::replica::Db) -> Result<Response> {
+    whoami_principal(req, env, db).await
+}
+
+#[allow(dead_code)]
+async fn whoami_legacy(req: &Request, env: &Env) -> Result<Response> {
     let role = actor_role(req, env);
     if matches!(role, Role::Owner | Role::Cfo | Role::Staff) {
         json_response(
@@ -1609,7 +1631,7 @@ fn apply_cors(resp: &mut Response, origin: Option<&str>) -> Result<()> {
             resp.headers_mut().set("Access-Control-Allow-Origin", origin)?;
             resp.headers_mut().set("Vary", "Origin")?;
             resp.headers_mut().set("Access-Control-Allow-Headers", "Authorization, Content-Type")?;
-            resp.headers_mut().set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")?;
+            resp.headers_mut().set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")?;
         }
     }
     Ok(())
@@ -1634,6 +1656,10 @@ const BACKUP_TABLES: &[(&str, Option<&str>)] = &[
     ("portal_settings", Some("key")),
     ("portal_transfers", Some("id")),
     ("rate_limits", None),
+    ("portal_users", Some("id")),
+    ("portal_sessions", Some("token_hash")),
+    ("portal_passkeys", Some("credential_id")),
+    ("portal_webauthn_challenges", Some("challenge")),
 ];
 
 async fn cache_get_json(env: &Env, key: &str) -> Option<Value> {

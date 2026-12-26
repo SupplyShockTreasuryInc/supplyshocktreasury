@@ -7,6 +7,10 @@ use wasm_bindgen::closure::Closure;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::spawn_local;
 
+#[path = "portal_login.rs"]
+mod portal_login;
+use portal_login::*;
+
 const ISSUER: &str = "rGwxNtKCdveb5h57cS6d8ZodYGsDSu9dMA";
 const PORTAL_API: &str = "https://portal.supplyshocktreasury.com";
 #[cfg(feature = "local-intake")]
@@ -32,6 +36,13 @@ fn raw_hash() -> String {
 }
 
 pub fn portal_route_active() -> bool {
+    let path = web_sys::window()
+        .and_then(|w| w.location().pathname().ok())
+        .unwrap_or_default();
+    let path = path.trim_end_matches('/').to_ascii_lowercase();
+    if path == "/portal" {
+        return true;
+    }
     let hash = raw_hash();
     let trimmed = hash.trim_start_matches('#');
     let lower = trimmed.to_ascii_lowercase();
@@ -77,16 +88,29 @@ fn set_meta(document: &web_sys::Document, name: &str, content: &str) {
     }
 }
 
+const SESSION_KEY: &str = "sst_portal_session";
+
+fn portal_local_store() -> Option<web_sys::Storage> {
+    web_sys::window().and_then(|w| w.local_storage().ok().flatten())
+}
+
 fn session_token() -> String {
-    web_sys::window()
-        .and_then(|w| w.session_storage().ok().flatten())
-        .and_then(|s| s.get_item("sst_portal_role_token").ok().flatten())
+    portal_local_store()
+        .and_then(|s| s.get_item(SESSION_KEY).ok().flatten())
         .unwrap_or_default()
 }
 
 fn save_session_token(value: &str) {
+    if let Some(store) = portal_local_store() {
+        if value.is_empty() {
+            let _ = store.remove_item(SESSION_KEY);
+        } else {
+            let _ = store.set_item(SESSION_KEY, value);
+        }
+    }
+    // Drop any legacy tab-only role secret.
     if let Some(store) = web_sys::window().and_then(|w| w.session_storage().ok().flatten()) {
-        let _ = store.set_item("sst_portal_role_token", value);
+        let _ = store.remove_item("sst_portal_role_token");
     }
 }
 
@@ -157,25 +181,17 @@ pub fn PortalRoot() -> impl IntoView {
     let (terminal_open, set_terminal_open) = signal(false);
     view! {
         <style>{PORTAL_CSS}</style>
+        <style>{LOGIN_CSS}</style>
         <div class="portal-shell">
             <header class="site portal-head">
-                <img class="logo" src="/sts-logo.png" width="150" height="150" alt="Supply Shock Treasury crest" />
+                <a class="logo-link" href="/" aria-label="Back to home">
+                    <img class="logo" src="/sts-logo.png" width="150" height="150" alt="Supply Shock Treasury crest" />
+                </a>
                 <div class="brand">
                     <h1>"SUPPLY SHOCK TREASURY, INC."</h1>
                     <p class="sub">"Private portal"</p>
                 </div>
-                {if token.is_none() {
-                    view! {
-                        <button
-                            class=move || if terminal_open.get() { "term-toggle on" } else { "term-toggle" }
-                            type="button"
-                            aria-expanded=move || terminal_open.get().to_string()
-                            on:click=move |_| set_terminal_open.update(|o| *o = !*o)
-                        >">_ Terminal"</button>
-                    }.into_any()
-                } else {
-                    ().into_any()
-                }}
+                <BackHomeLink />
             </header>
             {if token.is_some() {
                 view! { <InvestorCountdownView token=token.unwrap_or_default() /> }.into_any()
@@ -391,7 +407,7 @@ fn local_store() -> Option<web_sys::Storage> {
 
 fn load_staff_theme() -> StaffTheme {
     let mut theme = StaffTheme::default();
-    let Some(raw) = local_store().and_then(|s| s.get_item(STAFF_THEME_KEY).ok().flatten()) else {
+    let Some(raw) = portal_local_store().and_then(|s| s.get_item(STAFF_THEME_KEY).ok().flatten()) else {
         return theme;
     };
     let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) else {
@@ -406,7 +422,7 @@ fn load_staff_theme() -> StaffTheme {
 }
 
 fn save_staff_theme(theme: &StaffTheme) -> bool {
-    let Some(store) = local_store() else { return false };
+    let Some(store) = portal_local_store() else { return false };
     if theme.color.is_none() && theme.photo.is_none() {
         let _ = store.remove_item(STAFF_THEME_KEY);
         return true;
@@ -420,7 +436,7 @@ fn save_staff_theme(theme: &StaffTheme) -> bool {
 }
 
 fn clear_saved_staff_theme() {
-    if let Some(store) = local_store() {
+    if let Some(store) = portal_local_store() {
         let _ = store.remove_item(STAFF_THEME_KEY);
     }
 }
@@ -473,14 +489,11 @@ fn apply_staff_theme(role: &str, theme: &StaffTheme) {
 }
 
 /// Ask the Worker which role this bearer belongs to. Empty string = not signed in.
-async fn fetch_portal_role() -> String {
+async fn fetch_portal_me() -> Option<serde_json::Value> {
     if session_token().is_empty() {
-        return String::new();
+        return None;
     }
-    match api_get("/api/portal/me").await {
-        Ok(v) => v.get("role").and_then(|r| r.as_str()).unwrap_or("").to_string(),
-        Err(_) => String::new(),
-    }
+    api_get("/api/portal/me").await.ok()
 }
 
 /// Read an uploaded image in the browser, shrink it to fit STAFF_PHOTO_MAX_EDGE,
@@ -580,13 +593,13 @@ const STAFF_THEME_CSS: &str = r#"
 "#;
 
 #[component]
-fn StaffCustomizeLayout(role: ReadSignal<String>) -> impl IntoView {
+fn StaffCustomizeLayout(role: ReadSignal<String>, can_customize: ReadSignal<bool>) -> impl IntoView {
     let (theme, set_theme) = signal(load_staff_theme());
     let (msg, set_msg) = signal(String::new());
 
     // Apply or remove the custom background whenever the role or theme changes.
     Effect::new(move |_| {
-        let current_role = role.get();
+        let current_role = if can_customize.get() { "staff".to_string() } else { role.get() };
         let current = theme.get();
         apply_staff_theme(&current_role, &current);
     });
@@ -600,7 +613,7 @@ fn StaffCustomizeLayout(role: ReadSignal<String>) -> impl IntoView {
     };
 
     view! {
-        <Show when=move || is_staff_role(&role.get()) fallback=|| ()>
+        <Show when=move || is_staff_role(&role.get()) || can_customize.get() fallback=|| ()>
             <style>{STAFF_THEME_CSS}</style>
             <section class="card staff-customize">
                 <h2>"Customize Layout"</h2>
@@ -1073,7 +1086,6 @@ const TERMINAL_HELP: &str = "Available commands:
 
 #[component]
 fn AdminCommandCenter(terminal_open: ReadSignal<bool>, set_terminal_open: WriteSignal<bool>) -> impl IntoView {
-    let (secret, set_secret) = signal(session_token());
     let (notice, set_notice) = signal(String::new());
     let (investors, set_investors) = signal(Vec::<serde_json::Value>::new());
     let (investors_err, set_investors_err) = signal(String::new());
@@ -1102,6 +1114,12 @@ fn AdminCommandCenter(terminal_open: ReadSignal<bool>, set_terminal_open: WriteS
     let (tab, set_tab) = signal("overview".to_string());
     // Role reported by the Worker for the saved bearer ("" until confirmed).
     let (role, set_role) = signal(String::new());
+    let (can_terminal, set_can_terminal) = signal(false);
+    let (can_customize, set_can_customize) = signal(false);
+    let (is_account, set_is_account) = signal(false);
+    let (_account_name, set_account_name) = signal(String::new());
+    let (passkey_count, set_passkey_count) = signal(0usize);
+    let (passkey_offer, set_passkey_offer) = signal(false);
     let (term_lines, set_term_lines) = signal(vec![TermLine {
         kind: "out",
         text: "Supply Shock Treasury portal terminal. Type 'help' for commands.".into(),
@@ -1195,14 +1213,22 @@ fn AdminCommandCenter(terminal_open: ReadSignal<bool>, set_terminal_open: WriteS
 
     let check_role = move || {
         spawn_local(async move {
-            let r = fetch_portal_role().await;
+            let me = fetch_portal_me().await;
+            let r = me.as_ref().map(|v| jstr(v, "role")).unwrap_or_default();
             if r.is_empty() && !session_token().is_empty() {
-                set_notice.set("That role secret was not recognized.".into());
-            } else if !r.is_empty() {
-                // Clear the "Checking…" toast so the Command Center shows the signed-in role.
-                set_notice.set(String::new());
+                // Expired or revoked session: clear it quietly.
+                save_session_token("");
             }
             let finance = matches!(r.as_str(), "owner" | "cfo");
+            let term = me.as_ref().map(|v| jbool(v, "can_use_terminal")).unwrap_or(false);
+            set_can_terminal.set(term && !r.is_empty());
+            set_can_customize.set(me.as_ref().map(|v| jbool(v, "can_customize")).unwrap_or(false) && !r.is_empty());
+            set_is_account.set(me.as_ref().map(|v| jbool(v, "account")).unwrap_or(false));
+            set_account_name.set(me.as_ref().map(|v| jstr(v, "display_name")).unwrap_or_default());
+            set_passkey_count.set(me.as_ref().and_then(|v| v.get("passkey_count")).and_then(|v| v.as_u64()).unwrap_or(0) as usize);
+            if !term {
+                set_terminal_open.set(false);
+            }
             set_role.set(r.clone());
             if !r.is_empty() {
                 refresh();
@@ -1275,18 +1301,17 @@ fn AdminCommandCenter(terminal_open: ReadSignal<bool>, set_terminal_open: WriteS
     view! {
         <style>{GUI_CSS}</style>
 
-        // ---------- Signed out: clean sign-in card ----------
+        // ---------- Signed out: username + password sign-in ----------
         <Show when=move || !signed_in() fallback=|| ()>
-            <section class="card">
-                <h2>"Command Center"</h2>
-                <p class="note">"Enter your role secret to open the company workspace. It stays in this browser tab only."</p>
-                <label>"Role secret"</label>
-                <input type="password" prop:value=move || secret.get() on:input=move |ev| set_secret.set(event_target_value(&ev)) />
-                <div class="row">
-                    <button class="btn" type="button" on:click=move |_| { save_session_token(&secret.get()); set_notice.set("Checking…".into()); check_role(); }>"Unlock"</button>
-                </div>
-                <p class="toast">{move || notice.get()}</p>
-            </section>
+            <SignInCard
+                notice=notice
+                set_notice=set_notice
+                on_signed_in=Callback::new(move |_| {
+                    set_notice.set(String::new());
+                    set_passkey_offer.set(true);
+                    check_role();
+                })
+            />
         </Show>
 
         // ---------- Signed in: GUI workspace ----------
@@ -1295,18 +1320,55 @@ fn AdminCommandCenter(terminal_open: ReadSignal<bool>, set_terminal_open: WriteS
                 <div class="row" style="justify-content:space-between;">
                     <h2 style="margin:0;">"Command Center" <span class=move || pill_class("active") class:role-badge=true>{move || format!("{} · {}", role_label(&role.get()), match role.get().as_str() { "owner" => "Jonathan B. Roberts", "cfo" => "Chief Financial Officer", "staff" => "Operations Coordinator", _ => "" })}</span></h2>
                     <div class="row">
+                        <Show when=move || can_terminal.get() fallback=|| ()>
+                            <button
+                                class=move || if terminal_open.get() { "term-toggle on" } else { "term-toggle" }
+                                type="button"
+                                aria-expanded=move || terminal_open.get().to_string()
+                                on:click=move |_| set_terminal_open.update(|o| *o = !*o)
+                            >">_ Terminal"</button>
+                        </Show>
+                        <button class="btn-sm" type="button" on:click=move |_| set_tab.set("security".into())>"Security / Passkey"</button>
                         <button class="btn-sm" type="button" on:click=move |_| { refresh(); if finance_role() { load_accounts(); } }>"Refresh"</button>
                         <a class="btn" href=move || settings.get().get("zoom_url").and_then(|v| v.as_str()).unwrap_or("#").to_string() target="_blank" rel="noreferrer">"Launch Zoom"</a>
                         <button class="btn-sm" type="button" on:click=move |_| {
+                            let logout_token = session_token();
+                            spawn_local(async move {
+                                let url = format!("{}/api/portal/auth/logout", api_base());
+                                let _ = Request::post(&url)
+                                    .header("Authorization", &format!("Bearer {logout_token}"))
+                                    .send()
+                                    .await;
+                            });
                             save_session_token("");
-                            set_secret.set(String::new());
                             set_role.set(String::new());
+                            set_can_terminal.set(false);
+                            set_can_customize.set(false);
+                            set_passkey_offer.set(false);
+                            set_tab.set("overview".into());
                             set_notice.set("Signed out.".into());
                             set_terminal_open.set(false);
                         }>"Sign out"</button>
                     </div>
                 </div>
                 <p class="toast">{move || notice.get()}</p>
+                <Show when=move || passkey_offer.get() && is_account.get() && passkey_count.get() == 0 && passkey_supported() fallback=|| ()>
+                    <div class="passkey-offer row" style="justify-content:space-between;">
+                        <span>"Want faster sign-in next time? Add Face ID, Touch ID, or your fingerprint."</span>
+                        <div class="row">
+                            <button class="btn" type="button" on:click=move |_| {
+                                set_notice.set("Follow the prompt on your device…".into());
+                                spawn_local(async move {
+                                    match register_passkey().await {
+                                        Ok(()) => { set_notice.set("Passkey saved. You can now sign in with Face ID / fingerprint.".into()); set_passkey_offer.set(false); check_role(); }
+                                        Err(e) => set_notice.set(e),
+                                    }
+                                });
+                            }>"Add Face ID / Touch ID Passkey"</button>
+                            <button class="btn-sm" type="button" on:click=move |_| set_passkey_offer.set(false)>"Not now"</button>
+                        </div>
+                    </div>
+                </Show>
             </section>
 
             <nav class="portal-tabs" aria-label="Portal sections">
@@ -1316,10 +1378,21 @@ fn AdminCommandCenter(terminal_open: ReadSignal<bool>, set_terminal_open: WriteS
                 {tab_button("timesheets", "Timesheets")}
                 {tab_button("finances", "Finances (Mercury & Sheets)")}
                 {tab_button("assistant", "Assistant")}
+                {tab_button("security", "Security")}
+                <Show when=move || role.get() == "owner" fallback=|| ()>
+                    {tab_button("team", "Team Accounts")}
+                </Show>
             </nav>
 
+            <Show when=move || tab.get() == "security" fallback=|| ()>
+                <SecurityPanel account=is_account passkey_count=passkey_count set_passkey_count=set_passkey_count notice=notice set_notice=set_notice />
+            </Show>
+            <Show when=move || tab.get() == "team" && role.get() == "owner" fallback=|| ()>
+                <TeamAccountsPanel />
+            </Show>
+
             // Staff-only customizer (renders nothing for owner/CFO).
-            <StaffCustomizeLayout role=role />
+            <StaffCustomizeLayout role=role can_customize=can_customize />
 
             // ----- Overview / Investors -----
             <Show when=move || tab.get() == "overview" fallback=|| ()>
@@ -1702,7 +1775,7 @@ fn AdminCommandCenter(terminal_open: ReadSignal<bool>, set_terminal_open: WriteS
         </Show>
 
         // ---------- Optional power-user terminal ----------
-        <Show when=move || terminal_open.get() fallback=|| ()>
+        <Show when=move || terminal_open.get() && signed_in() && can_terminal.get() fallback=|| ()>
             <div class="term-drawer" role="dialog" aria-label="Portal terminal">
                 <div class="term-bar">
                     <span>">_ Portal Terminal · raw API responses and commands"</span>

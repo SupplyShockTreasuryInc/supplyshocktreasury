@@ -52,6 +52,20 @@ pub const ROUTES: &[Route] = &[
     Route { method: "POST", pattern: "/api/portal/payments/lookup", body: BodyKind::Json, max_bytes: JSON_MAX },
     Route { method: "POST", pattern: "/api/portal/assistant", body: BodyKind::Json, max_bytes: JSON_MAX },
     Route { method: "GET", pattern: "/api/portal/audit", body: BodyKind::None, max_bytes: 0 },
+    Route { method: "POST", pattern: "/api/portal/auth/check-username", body: BodyKind::Json, max_bytes: JSON_MAX },
+    Route { method: "POST", pattern: "/api/portal/auth/setup-password", body: BodyKind::Json, max_bytes: JSON_MAX },
+    Route { method: "POST", pattern: "/api/portal/auth/login", body: BodyKind::Json, max_bytes: JSON_MAX },
+    Route { method: "POST", pattern: "/api/portal/auth/logout", body: BodyKind::None, max_bytes: 0 },
+    Route { method: "POST", pattern: "/api/portal/auth/change-password", body: BodyKind::Json, max_bytes: JSON_MAX },
+    Route { method: "POST", pattern: "/api/portal/auth/passkey/register/options", body: BodyKind::None, max_bytes: 0 },
+    Route { method: "POST", pattern: "/api/portal/auth/passkey/register/verify", body: BodyKind::Json, max_bytes: JSON_MAX },
+    Route { method: "POST", pattern: "/api/portal/auth/passkey/login/options", body: BodyKind::Json, max_bytes: JSON_MAX },
+    Route { method: "POST", pattern: "/api/portal/auth/passkey/login/verify", body: BodyKind::Json, max_bytes: JSON_MAX },
+    Route { method: "GET", pattern: "/api/portal/auth/passkeys", body: BodyKind::None, max_bytes: 0 },
+    Route { method: "DELETE", pattern: "/api/portal/auth/passkeys/:id", body: BodyKind::None, max_bytes: 0 },
+    Route { method: "GET", pattern: "/api/portal/users", body: BodyKind::None, max_bytes: 0 },
+    Route { method: "POST", pattern: "/api/portal/users", body: BodyKind::Json, max_bytes: JSON_MAX },
+    Route { method: "PATCH", pattern: "/api/portal/users/:id", body: BodyKind::Json, max_bytes: JSON_MAX },
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
