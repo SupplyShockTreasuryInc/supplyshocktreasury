@@ -1,5 +1,5 @@
 [METADATA]
-modified = 2026-12-16T00:00:00.000Z
+modified = 2026-12-26T00:00:00.000Z
 name = "Supply Shock Treasury, Inc."
 description = "Florida for-profit corporation. Issuer of the SST token on the XRP Ledger. Regulation D, Rule 506(c). Verified accredited investors only."
 
@@ -24,3 +24,18 @@ currency = "SST"
 name = "SST"
 desc = "Non-voting contractual economic participation units of Supply Shock Treasury, Inc. Fixed supply 12,500,000. Restricted securities. Not listed on any public exchange or DEX."
 icon = "https://supplyshocktreasury.com/sts-logo.png"
+
+[[TOKENS.URLS]]
+url = "https://supplyshocktreasury.com"
+type = "website"
+title = "Official Website"
+
+[[TOKENS.URLS]]
+url = "https://supplyshocktreasury.com/#documents"
+type = "document"
+title = "Documents & Disclosures"
+
+[[TOKENS.URLS]]
+url = "https://x.com/SupplyShockTR"
+type = "social"
+title = "X (@SupplyShockTR)"

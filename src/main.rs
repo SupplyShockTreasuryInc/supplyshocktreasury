@@ -1233,6 +1233,7 @@ button.copy:hover, a.btn:hover, button.btn:hover { background:rgba(197,160,89,.1
 .chip { border:1px solid var(--line); border-radius:4px; padding:8px 12px; color:var(--muted); font-size:13.5px; }
 .chip b { color:var(--gold); font-weight:700; }
 .net { display:inline-block; margin:0 0 10px; padding:4px 10px; border:1px solid #f5d400; border-radius:999px; color:#f5d400; letter-spacing:.08em; font-size:12px; text-transform:uppercase; }
+.card p.verified { margin:0 0 10px; color:var(--gold); font-size:13px; letter-spacing:.06em; }
 .pay { display:flex; gap:16px; align-items:center; flex-wrap:wrap; margin-top:8px; }
 .qrbox { background:#fff; padding:6px; border-radius:4px; }
 .qrbox img { width:140px; height:140px; display:block; }
@@ -3687,6 +3688,7 @@ fn App() -> impl IntoView {
 
             <section class="card">
                 <h2>"On-Chain Verification"</h2>
+                <p class="verified">"Last verified: December 26, 2026"</p>
                 <div class="net">"Network: XRP Ledger only"</div>
                 <p>"These addresses are on the XRP Ledger. A payment on any other network cannot be recovered."</p>
                 <div class="row"><strong>"Token Currency Code: "</strong><span class="mono">"SST"</span><span>"(Fixed Supply: 12,500,000 SST)"</span></div>
@@ -3754,8 +3756,20 @@ fn App() -> impl IntoView {
     }
 }
 
+/// Crawlers receive the semantic homepage in `index.html`. Leptos CSR appends
+/// into `<body>`, so drop that static shell before the interactive app mounts.
+fn remove_static_shell() {
+    if let Some(shell) = web_sys::window()
+        .and_then(|window| window.document())
+        .and_then(|document| document.get_element_by_id("sst-static-shell"))
+    {
+        shell.remove();
+    }
+}
+
 fn main() {
     console_error_panic_hook::set_once();
     let _ = console_log::init_with_level(log::Level::Warn);
+    remove_static_shell();
     mount_to_body(App);
 }
