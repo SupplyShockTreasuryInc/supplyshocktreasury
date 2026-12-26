@@ -20,14 +20,13 @@ gloo-net = "0.6"
 serde_json = "1"
 
 [features]
+# Production `trunk build --release` uses the default features, so private-ledger
+# is compiled into the live site. The ledger page itself still requires the
+# SHA-256 access token in the URL; without it, /#ledger shows the homepage.
+default = ["private-ledger"]
 # Local testing only: points the intake at the local sst-intake worker (wrangler dev).
-# The deploy workflow runs plain "trunk build --release", so production never uses it.
 local-intake = []
-# Private treasury ledger and on-chain proof widget. Default off.
-# Production `trunk build --release` does not enable this flag, so the live site
-# publishes no ledger route, links, or widget. Enable locally with:
-#   trunk serve --features private-ledger
-#   cargo check --locked --target wasm32-unknown-unknown --features private-ledger
+# Private treasury ledger and on-chain proof widget.
 private-ledger = []
 
 [profile.release]

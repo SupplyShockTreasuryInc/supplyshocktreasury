@@ -12,7 +12,7 @@ mod onchain_proof;
 
 const ISSUER: &str = "rGwxNtKCdveb5h57cS6d8ZodYGsDSu9dMA";
 #[cfg(not(feature = "private-ledger"))]
-const HOLD_PERIOD_COPY: &str = "SST is a restricted security. It must be held for 12 months from the date the Company accepts the subscription, under Rule 144. The year is the floor. After that, a transfer still needs the Company right of first refusal, a transfer joinder, and an authorized XRP Ledger wallet. RequireAuth is on. A random wallet cannot hold SST.";
+const HOLD_PERIOD_COPY: &str = "SST is a restricted security. It may not be sold or pledged for 12 months after full payment, under Rule 144. The year is the floor. After that, a transfer still needs the Company right of first refusal, a transfer joinder, and an authorized XRP Ledger wallet. RequireAuth is on. A random wallet cannot hold SST.";
 #[cfg(feature = "private-ledger")]
 const HOLD_PERIOD_COPY: &str = "SST is a restricted security. It may not be sold or pledged for 12 months after full payment, under Rule 144. The year is the floor. After that, a transfer still needs the Company right of first refusal, a transfer joinder, and an authorized XRP Ledger wallet. RequireAuth is on. A random wallet cannot hold SST.";
 const RLUSD: &str = "rGbpCC4eukTzXzPY2ivXWiKKv4rjKwGyEj";
@@ -530,6 +530,15 @@ fn SiteNav(page: ReadSignal<&'static str>, set_page: WriteSignal<&'static str>) 
             set_signing_out.set(false);
         });
     };
+    // Opens /#ledger. The private ledger checks the SHA-256 token in the URL;
+    // with no valid token it falls back to the homepage.
+    let go_ledger = move |_| {
+        set_menu_open.set(false);
+        if let Some(window) = web_sys::window() {
+            let _ = window.location().set_hash("ledger");
+            window.scroll_to_with_x_and_y(0.0, 0.0);
+        }
+    };
     let go = move |target: &'static str| {
         set_page.set(target);
         push_page_hash(target);
@@ -573,6 +582,7 @@ fn SiteNav(page: ReadSignal<&'static str>, set_page: WriteSignal<&'static str>) 
                 <button class="menulink" class:on=move || page.get() == "home" aria-current=move || (page.get() == "home").then_some("page") on:click=move |_| go("home")>"Home"</button>
                 <button class="menulink" class:on=move || page.get() == "documents" aria-current=move || (page.get() == "documents").then_some("page") on:click=move |_| go("documents")>"Documents"</button>
                 <button class="menulink" class:on=move || page.get() == "contact" aria-current=move || (page.get() == "contact").then_some("page") on:click=move |_| go("contact")>"Contact"</button>
+                <button class="menulink" type="button" on:click=go_ledger>"Treasury"</button>
                 <Show when=move || ui.signed_in.get()>
                     <button class="menulink menu-myaccount" type="button" on:click=my_account>"My Account"</button>
                 </Show>
