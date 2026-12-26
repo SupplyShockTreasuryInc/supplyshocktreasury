@@ -53,12 +53,12 @@ address = "rGbpCC4eukTzXzPY2ivXWiKKv4rjKwGyEj"
 name = "RLUSD Subscription Receivable Account"
 desc = "Subscriptions are accepted solely in RLUSD to this account. No destination tag is required unless the Company later gives written instructions."
 
-# PENDING — CFO XRP Account (ready to uncomment and insert once owner provides the r-address)
-# Contact email for XRPSCAN submission: cfo@supplyshocktreasury.com
-# [[ACCOUNTS]]
-# address = "<PENDING_CFO_R_ADDRESS>"
-# name = "CFO Account"
-# desc = "Supply Shock Treasury, Inc. CFO account. Contact: cfo@supplyshocktreasury.com."
+# PENDING: Paste the CFO's XRP r-address on the line below and remove the leading '#'
+[[ACCOUNTS]]
+# address = "rXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+name = "CFO"
+role = "cfo"
+desc = "Supply Shock Treasury, Inc. CFO account. Contact: cfo@supplyshocktreasury.com."
 
 [[TOKENS]]
 issuer = "rGwxNtKCdveb5h57cS6d8ZodYGsDSu9dMA"
