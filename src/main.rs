@@ -530,8 +530,7 @@ fn SiteNav(page: ReadSignal<&'static str>, set_page: WriteSignal<&'static str>) 
             set_signing_out.set(false);
         });
     };
-    // Opens /#treasury (/#ledger stays an alias). Without a verified SHA-256
-    // token the Treasury Access unlock gate is shown, never ledger data.
+    // Opens the public Treasury Balances page at /#treasury (/#ledger stays an alias).
     let go_ledger = move |_| {
         set_menu_open.set(false);
         if let Some(window) = web_sys::window() {
