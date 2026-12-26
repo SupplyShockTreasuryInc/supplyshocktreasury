@@ -16,6 +16,30 @@ enum Access {
     Public,
     Checking,
     Granted,
+    /// On a treasury route without a verified token: shows the unlock gate, never ledger data.
+    Locked,
+}
+
+/// Session-only record of a verified access token, so the Treasury menu link stays unlocked.
+const SESSION_KEY: &str = "sst-ledger-session-v1";
+
+fn session_token() -> String {
+    web_sys::window()
+        .and_then(|w| w.session_storage().ok().flatten())
+        .and_then(|s| s.get_item(SESSION_KEY).ok().flatten())
+        .unwrap_or_default()
+}
+
+fn save_session_token(token: &str) {
+    if let Some(store) = web_sys::window().and_then(|w| w.session_storage().ok().flatten()) {
+        let _ = store.set_item(SESSION_KEY, token);
+    }
+}
+
+fn clear_session_token() {
+    if let Some(store) = web_sys::window().and_then(|w| w.session_storage().ok().flatten()) {
+        let _ = store.remove_item(SESSION_KEY);
+    }
 }
 
 #[component]
@@ -33,13 +57,18 @@ pub fn PrivateRoot() -> impl IntoView {
             set_access.set(Access::Public);
             return;
         }
-        let token = ledger_token_from_location(&hash, &path).unwrap_or_default();
-        if token_matches(&token) {
+        let url_token = ledger_token_from_location(&hash, &path).unwrap_or_default();
+        if !url_token.is_empty() && token_matches(&url_token) {
+            save_session_token(&url_token);
             set_access.set(Access::Granted);
-        } else {
-            restore_public_head();
-            set_access.set(Access::Public);
+            return;
         }
+        let saved_token = session_token();
+        if !saved_token.is_empty() && token_matches(&saved_token) {
+            set_access.set(Access::Granted);
+            return;
+        }
+        set_access.set(Access::Locked);
     };
     evaluate();
     let on_location = wasm_bindgen::closure::Closure::<dyn FnMut(web_sys::Event)>::new(
@@ -53,7 +82,10 @@ pub fn PrivateRoot() -> impl IntoView {
 
     view! {
         <Show when=move || access.get() == Access::Granted>
-            <LedgerPage />
+            <LedgerPage set_access=set_access />
+        </Show>
+        <Show when=move || access.get() == Access::Locked>
+            <TreasuryUnlockGate set_access=set_access />
         </Show>
         <Show when=move || access.get() == Access::Public>
             <crate::PublicSite />
@@ -64,9 +96,69 @@ pub fn PrivateRoot() -> impl IntoView {
     }
 }
 
+/// Clean token gate for /#treasury and /#ledger when no valid token is present.
+/// Renders no balances, ledger UI, or on-chain data.
 #[component]
-fn LedgerPage() -> impl IntoView {
+fn TreasuryUnlockGate(set_access: WriteSignal<Access>) -> impl IntoView {
     apply_private_head();
+    let (token, set_token) = signal(String::new());
+    let (error, set_error) = signal(false);
+    let input_ref = NodeRef::<leptos::html::Input>::new();
+    let submit = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        let entered = input_ref
+            .get_untracked()
+            .map(|el| el.value())
+            .unwrap_or_else(|| token.get_untracked());
+        let entered = entered.trim().to_string();
+        if !entered.is_empty() && token_matches(&entered) {
+            save_session_token(&entered);
+            set_token.set(String::new());
+            set_error.set(false);
+            set_access.set(Access::Granted);
+        } else {
+            set_error.set(true);
+        }
+    };
+    view! {
+        <style>{LEDGER_CSS}</style>
+        <div class="sst-ledger sst-treasury-gate">
+            <form class="sst-ledger-card sst-treasury-gate-card" on:submit=submit autocomplete="off">
+                <p class="sst-ledger-kicker">"Treasury Access"</p>
+                <h1>"Treasury Balances"</h1>
+                <p class="sst-ledger-sub">"Enter the owner access token to unlock the private treasury ledger."</p>
+                <label for="sst-treasury-token">"Access token"</label>
+                <input id="sst-treasury-token" node_ref=input_ref type="password" autocomplete="off"
+                    prop:value=move || token.get()
+                    on:input=move |ev| {
+                        set_token.set(event_target_value(&ev));
+                        set_error.set(false);
+                    } />
+                <Show when=move || error.get()>
+                    <p class="sst-ledger-error" role="alert">"Invalid access token."</p>
+                </Show>
+                <div class="sst-ledger-actions sst-treasury-gate-actions">
+                    <button class="btn" type="submit">"Unlock"</button>
+                    <a class="btn sst-treasury-link" href="/#home">"Back to Home"</a>
+                </div>
+            </form>
+        </div>
+    }
+}
+
+#[component]
+fn LedgerPage(set_access: WriteSignal<Access>) -> impl IntoView {
+    apply_private_head();
+    let lock = move |_| {
+        clear_session_token();
+        if let Some(window) = web_sys::window() {
+            // Drop any token from the address (hash or /treasury/<token> path).
+            if let Ok(history) = window.history() {
+                let _ = history.replace_state_with_url(&JsValue::NULL, "", Some("/#treasury"));
+            }
+        }
+        set_access.set(Access::Locked);
+    };
     let (state, set_state) = signal(load_state());
     let (notice, set_notice) = signal(String::new());
     let persist = move |next: LedgerState| {
@@ -81,6 +173,10 @@ fn LedgerPage() -> impl IntoView {
                 <p class="sst-ledger-kicker">"Private ledger · not linked from the public site"</p>
                 <h1>"Treasury Balances"</h1>
                 <p class="sst-ledger-sub">"Two-layer budget for the SST offering. Master ceiling first, then category allocations."</p>
+                <div class="sst-ledger-actions sst-ledger-utility">
+                    <a class="btn sst-treasury-link" href="/#home">"Back to Home"</a>
+                    <button class="btn" type="button" on:click=lock>"Lock"</button>
+                </div>
             </header>
 
             <MasterPool state=state />
@@ -617,6 +713,14 @@ fn set_robots(document: &web_sys::Document, content: &str) {
 }
 
 const LEDGER_CSS: &str = r#"
+.sst-treasury-gate { min-height:100vh; display:flex; align-items:center; justify-content:center; box-sizing:border-box; }
+.sst-treasury-gate-card { width:100%; max-width:440px; margin:0; text-align:left; }
+.sst-treasury-gate-card h1 { font-size:26px; }
+.sst-treasury-gate-actions { align-items:center; }
+.sst-treasury-gate-actions .btn, .sst-ledger-utility .btn { margin-top:0; }
+.sst-treasury-gate-actions { margin-top:14px; }
+.sst-ledger .btn.sst-treasury-link { display:inline-block; text-decoration:none; line-height:normal; }
+.sst-ledger-utility { margin-top:12px; }
 .sst-ledger-boot { min-height:100vh; background:#071426; }
 .sst-ledger { max-width:1180px; margin:0 auto; padding:28px 20px 120px; color:#f4f1ea; }
 .sst-ledger-head { border-bottom:1px solid rgba(197,160,89,.35); padding-bottom:16px; margin-bottom:18px; }
@@ -630,7 +734,7 @@ const LEDGER_CSS: &str = r#"
 .sst-ledger-metric span { display:block; color:#b7c0cc; font-size:12px; letter-spacing:.04em; }
 .sst-ledger-metric strong { display:block; margin-top:4px; color:#c5a059; font-size:18px; }
 .sst-ledger label { display:block; margin:10px 0 4px; color:#c5a059; font-size:13px; }
-.sst-ledger input[type=text], .sst-ledger select, .sst-ledger input[type=file] { width:100%; background:#08192c; color:#f4f1ea; border:1px solid rgba(197,160,89,.35); border-radius:4px; padding:8px 10px; font-family:inherit; }
+.sst-ledger input[type=text], .sst-ledger input[type=password], .sst-ledger select, .sst-ledger input[type=file] { width:100%; background:#08192c; color:#f4f1ea; border:1px solid rgba(197,160,89,.35); border-radius:4px; padding:8px 10px; font-family:inherit; }
 .sst-ledger-forms { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:16px; }
 .sst-ledger-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
 .sst-ledger-tablewrap { overflow:auto; }

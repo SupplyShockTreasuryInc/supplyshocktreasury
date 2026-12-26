@@ -956,7 +956,8 @@ fn token_from_route(route: &str) -> Option<String> {
     let route = route.trim_matches('/');
     let mut parts = route.split('/');
     let head = parts.next()?.to_ascii_lowercase();
-    if head != "ledger" {
+    // "treasury" is the public-facing route; "ledger" stays as an alias.
+    if head != "ledger" && head != "treasury" {
         return None;
     }
     let token = parts.next().unwrap_or("").trim();
@@ -969,4 +970,39 @@ fn token_from_route(route: &str) -> Option<String> {
 
 pub fn is_ledger_route(hash: &str, pathname: &str) -> bool {
     ledger_token_from_location(hash, pathname).is_some()
+}
+
+#[cfg(test)]
+mod route_tests {
+    use super::{is_ledger_route, ledger_token_from_location};
+
+    #[test]
+    fn ledger_routes_match() {
+        assert!(is_ledger_route("#ledger", "/"));
+        assert!(is_ledger_route("", "/ledger"));
+        assert_eq!(ledger_token_from_location("#ledger/abc", "/"), Some("abc".to_string()));
+        assert_eq!(ledger_token_from_location("", "/ledger/abc"), Some("abc".to_string()));
+        assert_eq!(ledger_token_from_location("#ledger", "/"), Some(String::new()));
+    }
+
+    #[test]
+    fn treasury_routes_match() {
+        assert!(is_ledger_route("#treasury", "/"));
+        assert!(is_ledger_route("", "/treasury"));
+        assert!(is_ledger_route("", "/treasury/"));
+        assert!(is_ledger_route("#Treasury", "/"));
+        assert_eq!(ledger_token_from_location("#treasury/abc", "/"), Some("abc".to_string()));
+        assert_eq!(ledger_token_from_location("", "/treasury/abc"), Some("abc".to_string()));
+        assert_eq!(ledger_token_from_location("#treasury", "/"), Some(String::new()));
+    }
+
+    #[test]
+    fn public_routes_do_not_match() {
+        assert!(!is_ledger_route("", "/"));
+        assert!(!is_ledger_route("#home", "/"));
+        assert!(!is_ledger_route("#documents", "/"));
+        assert!(!is_ledger_route("#contact", "/"));
+        assert!(!is_ledger_route("#treasuryx", "/"));
+        assert!(!is_ledger_route("", "/treasuryx"));
+    }
 }

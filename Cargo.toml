@@ -22,7 +22,8 @@ serde_json = "1"
 [features]
 # Production `trunk build --release` uses the default features, so private-ledger
 # is compiled into the live site. The ledger page itself still requires the
-# SHA-256 access token in the URL; without it, /#ledger shows the homepage.
+# SHA-256 access token (URL or session); without it, /#treasury and /#ledger
+# show the Treasury Access unlock gate, never the ledger data.
 default = ["private-ledger"]
 # Local testing only: points the intake at the local sst-intake worker (wrangler dev).
 local-intake = []
