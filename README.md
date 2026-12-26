@@ -2,6 +2,8 @@
 
 Static Leptos (CSR) + Trunk site for `supplyshocktreasury.com`.
 
+`index.html` includes a semantic homepage shell so crawlers can read the offering copy before the WASM bundle mounts. On load, the app removes `#sst-static-shell` and renders the interactive page.
+
 ## Local
 
 ```bash
