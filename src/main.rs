@@ -570,54 +570,206 @@ fn SiteNav(page: ReadSignal<&'static str>, set_page: WriteSignal<&'static str>) 
     }
 }
 
-/// Contact page: direct email link plus a simple subject/message form that opens
-/// the visitor's email app with a prepared message to the Company.
+const CONTACT_TOPICS: &[&str] = &[
+    "Accredited Investor Inquiry",
+    "Offering Documents / PPM",
+    "General / Corporate Inquiry",
+];
+const CONTACT_RECEIVED: &str = "Your inquiry has been received. We will respond to your email directly.";
+const CONTACT_TURNSTILE_NEEDED: &str = "Please complete the verification check, then send your message.";
+const CONTACT_SEND_FAILED: &str = "The inquiry could not be sent. Please try again later.";
+
+/// Contact page: corporate contact details plus an in-page inquiry form that
+/// posts to the intake Worker. Nothing is opened in the visitor's email app.
 #[component]
 fn ContactPage() -> impl IntoView {
-    let (subject, set_subject) = signal(String::new());
+    let (name, set_name) = signal(String::new());
+    let (email, set_email) = signal(String::new());
+    let (topic, set_topic) = signal(CONTACT_TOPICS[0].to_string());
     let (message, set_message) = signal(String::new());
-    let mailto = move || {
-        let subject = subject.get();
-        let message = message.get();
-        let mut href = format!("mailto:{CONTACT_EMAIL}");
-        let mut params = Vec::new();
-        if !subject.trim().is_empty() {
-            params.push(format!(
-                "subject={}",
-                String::from(js_sys::encode_uri_component(subject.trim()))
-            ));
+    let (name_err, set_name_err) = signal(String::new());
+    let (email_err, set_email_err) = signal(String::new());
+    let (topic_err, set_topic_err) = signal(String::new());
+    let (message_err, set_message_err) = signal(String::new());
+    let (ts_token, set_ts_token) = signal(String::new());
+    let (ts_msg, set_ts_msg) = signal(String::new());
+    let (busy, set_busy) = signal(false);
+    let (error, set_error) = signal(String::new());
+    let (sent, set_sent) = signal(false);
+
+    Effect::new(move |_| {
+        if sent.get() {
+            turnstile_remove();
+            set_ts_token.set(String::new());
+            set_ts_msg.set(String::new());
+        } else {
+            set_ts_token.set(String::new());
+            set_ts_msg.set(String::new());
+            set_timeout(
+                move || turnstile_start_contact(set_ts_token, set_ts_msg),
+                std::time::Duration::from_millis(0),
+            );
         }
-        if !message.trim().is_empty() {
-            params.push(format!(
-                "body={}",
-                String::from(js_sys::encode_uri_component(message.trim()))
-            ));
+    });
+    on_cleanup(move || {
+        turnstile_remove();
+    });
+
+    let send = move |_| {
+        if busy.get_untracked() {
+            return;
         }
-        if !params.is_empty() {
-            href.push('?');
-            href.push_str(&params.join("&"))
+        let n = name.get_untracked().trim().to_string();
+        let e = email.get_untracked().trim().to_string();
+        let t = topic.get_untracked().trim().to_string();
+        let m = message.get_untracked().trim().to_string();
+        set_name_err.set(if n.is_empty() {
+            "Enter your full name.".into()
+        } else if n.chars().count() > 120 {
+            "Please enter your name (up to 120 characters).".into()
+        } else {
+            String::new()
+        });
+        set_email_err.set(if e.is_empty() {
+            "Enter your email address.".into()
+        } else if !valid_email(&e) {
+            "Enter a valid email address.".into()
+        } else {
+            String::new()
+        });
+        set_topic_err.set(if CONTACT_TOPICS.iter().any(|opt| *opt == t) {
+            String::new()
+        } else {
+            "Select an inquiry topic.".into()
+        });
+        set_message_err.set(if m.is_empty() {
+            "Enter a message.".into()
+        } else if m.chars().count() < 5 {
+            "Please enter a message between 5 and 5,000 characters.".into()
+        } else if m.chars().count() > 5000 {
+            "Please enter a message between 5 and 5,000 characters.".into()
+        } else {
+            String::new()
+        });
+        if !name_err.get_untracked().is_empty() {
+            focus_id("c-name");
+            return;
         }
-        href
+        if !email_err.get_untracked().is_empty() {
+            focus_id("c-email");
+            return;
+        }
+        if !topic_err.get_untracked().is_empty() {
+            focus_id("c-topic");
+            return;
+        }
+        if !message_err.get_untracked().is_empty() {
+            focus_id("c-message");
+            return;
+        }
+        let ts = ts_token.get_untracked();
+        if ts.is_empty() {
+            if ts_msg.get_untracked().is_empty() {
+                set_ts_msg.set(CONTACT_TURNSTILE_NEEDED.into());
+            }
+            return;
+        }
+        set_busy.set(true);
+        set_error.set(String::new());
+        spawn_local(async move {
+            match api_contact(&n, &e, &t, &m, &ts).await {
+                Ok(_) => {
+                    set_name.set(String::new());
+                    set_email.set(String::new());
+                    set_topic.set(CONTACT_TOPICS[0].to_string());
+                    set_message.set(String::new());
+                    set_name_err.set(String::new());
+                    set_email_err.set(String::new());
+                    set_topic_err.set(String::new());
+                    set_message_err.set(String::new());
+                    set_error.set(String::new());
+                    set_sent.set(true);
+                }
+                Err(err) => {
+                    let msg = if err.message.trim().is_empty() {
+                        CONTACT_SEND_FAILED.to_string()
+                    } else {
+                        err.message
+                    };
+                    set_error.set(msg);
+                    set_ts_token.set(String::new());
+                    turnstile_reset();
+                }
+            }
+            set_busy.set(false);
+        });
+    };
+
+    let send_another = move |_| {
+        set_sent.set(false);
+        set_error.set(String::new());
+        set_busy.set(false);
     };
 
     view! {
-        <section class="card contact-page">
+        <section class="card contact-page" id="contact">
             <h2>"Contact"</h2>
-            <p>"Email Supply Shock Treasury, Inc. directly:"</p>
-            <div class="row">
-                <a class="mono contact-email" href=format!("mailto:{CONTACT_EMAIL}")>{CONTACT_EMAIL}</a>
-                <CopyButton value=CONTACT_EMAIL.to_string() label="Copy" />
+            <div class="contact-identity">
+                <p class="contact-org">"Supply Shock Treasury, Inc."</p>
+                <p>"Florida For-Profit Corporation"</p>
+                <p>"DeFuniak Springs, FL"</p>
+                <div class="row">
+                    <a class="mono contact-email" href=format!("mailto:{CONTACT_EMAIL}")>{CONTACT_EMAIL}</a>
+                    <CopyButton value=CONTACT_EMAIL.to_string() label="Copy" />
+                </div>
             </div>
 
-            <h3 class="contact-sub">"Write a message"</h3>
-            <label for="c-subject">"Subject"</label>
-            <input id="c-subject" type="text" prop:value=move || subject.get() on:input=move |ev| set_subject.set(event_target_value(&ev)) />
-            <label for="c-message">"Message"</label>
-            <textarea id="c-message" rows="6" prop:value=move || message.get() on:input=move |ev| set_message.set(event_target_value(&ev))></textarea>
-            <div class="row" style="margin-top:14px;">
-                <a class="btn" href=mailto>"Open in email app"</a>
-            </div>
-            <p class="note">"This opens your own email app with the message addressed to the Company. Nothing is sent from this page. Do not include a Social Security number or bank details in email."</p>
+            <Show when=move || sent.get()>
+                <div class="contact-success" role="status">
+                    <p>{CONTACT_RECEIVED}</p>
+                    <button class="btn" type="button" on:click=send_another>"Send another message"</button>
+                </div>
+            </Show>
+
+            <Show when=move || !sent.get()>
+                <h3 class="contact-sub">"Inquiry"</h3>
+                <Show when=move || !error.get().is_empty()>
+                    <p class="contact-error" role="alert">{move || error.get()}</p>
+                </Show>
+                <form class="contact-form" novalidate on:submit=move |ev| { ev.prevent_default(); send(()); }>
+                    <div class="form-grid">
+                        <div class="field">
+                            <label for="c-name">"Full Name"</label>
+                            <input id="c-name" type="text" autocomplete="name" prop:value=move || name.get() on:input=move |ev| { set_name.set(event_target_value(&ev)); set_name_err.set(String::new()); } aria-invalid=move || (!name_err.get().is_empty()).to_string() aria-describedby="c-name-err" disabled=move || busy.get() />
+                            <p class="field-error" id="c-name-err" role="alert">{move || name_err.get()}</p>
+                        </div>
+                        <div class="field">
+                            <label for="c-email">"Email Address"</label>
+                            <input id="c-email" type="email" autocomplete="email" prop:value=move || email.get() on:input=move |ev| { set_email.set(event_target_value(&ev)); set_email_err.set(String::new()); } aria-invalid=move || (!email_err.get().is_empty()).to_string() aria-describedby="c-email-err" disabled=move || busy.get() />
+                            <p class="field-error" id="c-email-err" role="alert">{move || email_err.get()}</p>
+                        </div>
+                    </div>
+                    <label for="c-topic">"Inquiry Topic"</label>
+                    <select id="c-topic" prop:value=move || topic.get() on:change=move |ev| { set_topic.set(event_target_value(&ev)); set_topic_err.set(String::new()); } aria-invalid=move || (!topic_err.get().is_empty()).to_string() aria-describedby="c-topic-err" disabled=move || busy.get()>
+                        {CONTACT_TOPICS.iter().map(|opt| {
+                            let opt = *opt;
+                            view! { <option value=opt selected=move || topic.get() == opt>{opt}</option> }
+                        }).collect_view()}
+                    </select>
+                    <p class="field-error" id="c-topic-err" role="alert">{move || topic_err.get()}</p>
+                    <label for="c-message">"Message"</label>
+                    <textarea id="c-message" rows="6" prop:value=move || message.get() on:input=move |ev| { set_message.set(event_target_value(&ev)); set_message_err.set(String::new()); } aria-invalid=move || (!message_err.get().is_empty()).to_string() aria-describedby="c-message-err" disabled=move || busy.get()></textarea>
+                    <p class="field-error" id="c-message-err" role="alert">{move || message_err.get()}</p>
+                    <div class="turnstile-wrap">
+                        <div id="turnstile-contact" class="turnstile-box"></div>
+                        <p class="field-error" id="turnstile-contact-msg" role="status">{move || ts_msg.get()}</p>
+                    </div>
+                    <div class="row" style="margin-top:14px;">
+                        <button class="btn" type="submit" disabled=move || busy.get()>{move || if busy.get() { "Sending..." } else { "Send Message" }}</button>
+                    </div>
+                </form>
+                <p class="note">"Do not include a Social Security number, password, or bank details in this form."</p>
+            </Show>
         </section>
     }
 }
@@ -1066,6 +1218,16 @@ button.topbar-btn:disabled { opacity:.55; cursor:default; }
 /* Contact page */
 .contact-email { display:inline-block; font-size:16px; }
 .contact-sub { margin:22px 0 4px; color:var(--gold); letter-spacing:.04em; font-size:16px; }
+.contact-identity { margin:4px 0 8px; padding:14px 16px; border:1px solid var(--line); border-radius:6px; background:#08192c; }
+.contact-identity p { margin:4px 0 0; }
+.contact-org { margin:0 !important; color:var(--gold) !important; letter-spacing:.04em; font-size:16px !important; }
+.contact-form { margin-top:4px; }
+.contact-page .field-error { margin:4px 0 0; color:#f5d400; font-size:13px; line-height:1.3; }
+.contact-page .field-error:empty { display:none; }
+.contact-page input[aria-invalid=true], .contact-page select[aria-invalid=true], .contact-page textarea[aria-invalid=true] { border-color:#f5d400; }
+.contact-error { margin:10px 0 4px; padding:10px 12px; border:1px solid #f5d400; border-radius:6px; background:rgba(230,194,0,.12); color:#f5d400; font-size:14.5px; line-height:1.45; }
+.contact-success { margin:16px 0 4px; padding:14px 16px; border:1px solid var(--gold); border-radius:6px; background:rgba(197,160,89,.10); }
+.contact-success p { margin:0 0 12px; color:var(--text); font-size:15px; line-height:1.5; }
 textarea { width:100%; background:#08192c; color:var(--text); border:1px solid var(--line); border-radius:4px; padding:8px 10px; font-family:inherit; font-size:14px; resize:vertical; }
 
 /* Documents page and view-only viewer */
@@ -1246,6 +1408,7 @@ const EP_SUBMIT: &str = "/submit";
 const EP_PROVIDERS: &str = "/auth/providers";
 const EP_AUTH_START: &str = "/auth/start";
 const EP_AUTH_EXCHANGE: &str = "/auth/exchange";
+const EP_CONTACT: &str = "/api/contact";
 /// Download path for one file: EP_FILES + "/" + id.
 fn ep_file(id: &str) -> String {
     format!("{EP_FILES}/{}", String::from(js_sys::encode_uri_component(id)))
@@ -1577,6 +1740,20 @@ async fn api_register(email: &str, password: &str, details: &Details, categories
     body["turnstile_token"] = serde_json::json!(turnstile_token);
     let v = post_json(format!("{}{EP_REGISTER}", api_base()), None, body.to_string()).await?;
     session_from(&v)
+}
+
+/// Posts a public inquiry to the intake Worker. Success is HTTP 200 with `{ok:true, message}`.
+async fn api_contact(name: &str, email: &str, topic: &str, message: &str, turnstile_token: &str) -> Result<String, ApiError> {
+    let body = serde_json::json!({
+        "name": name,
+        "email": email,
+        "topic": topic,
+        "message": message,
+        "turnstile_token": turnstile_token,
+    })
+    .to_string();
+    let v = post_json(format!("{}{EP_CONTACT}", api_base()), None, body).await?;
+    Ok(jstr(&v, "message"))
 }
 
 async fn api_login(email: &str, password: &str) -> Result<Session, ApiError> {
@@ -2011,13 +2188,14 @@ fn provider_message(reason: &str) -> &'static str {
 }
 
 // ---------------------------------------------------------------------------
-// Cloudflare Turnstile on the Create Account step only.
+// Cloudflare Turnstile on Create Account and the Contact inquiry form.
 // ---------------------------------------------------------------------------
 
 /// Public site key of the Turnstile widget for supplyshocktreasury.com.
 const TURNSTILE_SITEKEY: &str = "0x4AAAAAAG951pzGeyN1I5z2";
 const TURNSTILE_SCRIPT: &str = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 const TURNSTILE_BOX_ID: &str = "turnstile-signup";
+const TURNSTILE_CONTACT_BOX_ID: &str = "turnstile-contact";
 const TURNSTILE_LOAD_FAILED: &str = "The verification check could not load. Please refresh the page, or email info@supplyshocktreasury.com.";
 const TURNSTILE_NEEDED: &str = "Please complete the verification check above the Create account button, then try again.";
 const TURNSTILE_NOT_PASSED: &str = "The verification check did not pass. Please try again, or email info@supplyshocktreasury.com.";
@@ -2025,6 +2203,16 @@ const TURNSTILE_NOT_PASSED: &str = "The verification check did not pass. Please 
 thread_local! {
     static TS_WIDGET: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
     static TS_CALLBACKS: std::cell::RefCell<Vec<Closure<dyn FnMut(JsValue)>>> = const { std::cell::RefCell::new(Vec::new()) };
+    static TS_BOX: std::cell::RefCell<&'static str> = const { std::cell::RefCell::new(TURNSTILE_BOX_ID) };
+    static TS_ACTION: std::cell::RefCell<&'static str> = const { std::cell::RefCell::new("signup") };
+}
+
+fn turnstile_box_id() -> &'static str {
+    TS_BOX.with(|b| *b.borrow())
+}
+
+fn turnstile_action() -> &'static str {
+    TS_ACTION.with(|a| *a.borrow())
 }
 
 /// Local test builds only: ?tskey=<Cloudflare test site key> picks a test key.
@@ -2091,7 +2279,7 @@ fn turnstile_callback(f: impl FnMut(JsValue) + 'static) -> JsValue {
 }
 
 fn turnstile_render(set_token: WriteSignal<String>, set_msg: WriteSignal<String>) -> bool {
-    let Some(el) = web_sys::window().and_then(|w| w.document()).and_then(|d| d.get_element_by_id(TURNSTILE_BOX_ID)) else {
+    let Some(el) = web_sys::window().and_then(|w| w.document()).and_then(|d| d.get_element_by_id(turnstile_box_id())) else {
         return false;
     };
     if turnstile_api().is_none() {
@@ -2105,7 +2293,7 @@ fn turnstile_render(set_token: WriteSignal<String>, set_msg: WriteSignal<String>
     set("sitekey", JsValue::from_str(&turnstile_sitekey()));
     set("theme", JsValue::from_str("dark"));
     set("size", JsValue::from_str("normal"));
-    set("action", JsValue::from_str("signup"));
+    set("action", JsValue::from_str(turnstile_action()));
     set(
         "callback",
         turnstile_callback(move |t| {
@@ -2144,6 +2332,17 @@ fn turnstile_render(set_token: WriteSignal<String>, set_msg: WriteSignal<String>
 
 /// Loads the Turnstile script once, then renders the widget into its box.
 fn turnstile_start(set_token: WriteSignal<String>, set_msg: WriteSignal<String>) {
+    turnstile_mount(TURNSTILE_BOX_ID, "signup", set_token, set_msg);
+}
+
+/// Same Turnstile mount used by Create Account, targeted at the Contact form.
+fn turnstile_start_contact(set_token: WriteSignal<String>, set_msg: WriteSignal<String>) {
+    turnstile_mount(TURNSTILE_CONTACT_BOX_ID, "contact", set_token, set_msg);
+}
+
+fn turnstile_mount(box_id: &'static str, action: &'static str, set_token: WriteSignal<String>, set_msg: WriteSignal<String>) {
+    TS_BOX.with(|b| *b.borrow_mut() = box_id);
+    TS_ACTION.with(|a| *a.borrow_mut() = action);
     if turnstile_api().is_some() {
         if !turnstile_render(set_token, set_msg) {
             set_msg.set(TURNSTILE_LOAD_FAILED.into());
@@ -2167,7 +2366,7 @@ fn turnstile_start(set_token: WriteSignal<String>, set_msg: WriteSignal<String>)
     };
     let onload = Closure::<dyn FnMut()>::once(move || {
         // The box may have gone away if the visitor left the step meanwhile.
-        let present = web_sys::window().and_then(|w| w.document()).and_then(|d| d.get_element_by_id(TURNSTILE_BOX_ID)).is_some();
+        let present = web_sys::window().and_then(|w| w.document()).and_then(|d| d.get_element_by_id(box_id)).is_some();
         if present && !turnstile_render(set_token, set_msg) {
             set_msg.set(TURNSTILE_LOAD_FAILED.into());
         }
@@ -2182,7 +2381,7 @@ fn turnstile_start(set_token: WriteSignal<String>, set_msg: WriteSignal<String>)
     // If the script never arrives, say so after a while.
     set_timeout(
         move || {
-            let present = web_sys::window().and_then(|w| w.document()).and_then(|d| d.get_element_by_id(TURNSTILE_BOX_ID)).is_some();
+            let present = web_sys::window().and_then(|w| w.document()).and_then(|d| d.get_element_by_id(box_id)).is_some();
             let rendered = TS_WIDGET.with(|w| w.borrow().is_some());
             if present && !rendered && turnstile_api().is_none() {
                 set_msg.set(TURNSTILE_LOAD_FAILED.into());
