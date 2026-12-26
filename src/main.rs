@@ -968,6 +968,7 @@ header.site { display:flex; gap:22px; align-items:center; border-bottom:1px soli
 .logo { width:150px; height:150px; object-fit:cover; border:2px solid var(--gold); background:var(--navy); flex:0 0 150px; }
 .brand h1 { margin:0 0 6px; font-size:28px; letter-spacing:.08em; font-weight:700; color:var(--gold); }
 .brand .sub { margin:0; color:var(--muted); font-size:15px; line-height:1.45; }
+.offer-min { margin:0 0 4px; color:var(--gold); font-size:15px; line-height:1.45; letter-spacing:.04em; font-weight:700; }
 .card { background:var(--card); border:1px solid var(--line); border-radius:6px; padding:18px 20px; margin:16px 0; }
 .card h2, .card h3 { margin:0 0 10px; color:var(--gold); letter-spacing:.04em; font-size:18px; }
 .section-title { margin:22px 0 4px; color:var(--gold); letter-spacing:.04em; font-size:18px; }
@@ -3373,6 +3374,7 @@ fn App() -> impl IntoView {
             </Show>
 
             <Show when=move || page.get() == "home">
+            <p class="offer-min" role="note">"Minimum subscription: 5,000 RLUSD"</p>
             <section class="alert">
                 <div class="tri"></div>
                 <div>
