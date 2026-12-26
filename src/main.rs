@@ -968,7 +968,9 @@ header.site { display:flex; gap:22px; align-items:center; border-bottom:1px soli
 .logo { width:150px; height:150px; object-fit:cover; border:2px solid var(--gold); background:var(--navy); flex:0 0 150px; }
 .brand h1 { margin:0 0 6px; font-size:28px; letter-spacing:.08em; font-weight:700; color:var(--gold); }
 .brand .sub { margin:0; color:var(--muted); font-size:15px; line-height:1.45; }
-.offer-min { margin:0 0 4px; color:var(--gold); font-size:15px; line-height:1.45; letter-spacing:.04em; font-weight:700; }
+.offer-min { display:flex; align-items:center; flex-wrap:nowrap; gap:10px 14px; margin:0 0 14px; padding:14px 18px; border:1px solid var(--gold); border-radius:6px; background:linear-gradient(180deg, rgba(197,160,89,.22), rgba(197,160,89,.08)); box-shadow:0 0 0 1px rgba(197,160,89,.18), 0 10px 28px rgba(0,0,0,.22); }
+.offer-min-label { color:#f0d48a; font-size:22px; line-height:1.2; letter-spacing:.14em; font-weight:700; text-transform:uppercase; white-space:nowrap; }
+.offer-min-badge { display:inline-flex; align-items:center; justify-content:center; padding:8px 18px; border-radius:999px; background:linear-gradient(180deg, #f0d48a, #c5a059); color:#071426; border:1px solid #f6e2a8; font-size:20px; line-height:1.15; letter-spacing:.04em; font-weight:700; box-shadow:0 0 18px rgba(197,160,89,.45); white-space:nowrap; }
 .card { background:var(--card); border:1px solid var(--line); border-radius:6px; padding:18px 20px; margin:16px 0; }
 .card h2, .card h3 { margin:0 0 10px; color:var(--gold); letter-spacing:.04em; font-size:18px; }
 .section-title { margin:22px 0 4px; color:var(--gold); letter-spacing:.04em; font-size:18px; }
@@ -1156,6 +1158,9 @@ button.doc-item:hover, .doc-item.on { border-color:var(--gold); }
   .logo { width:120px; height:120px; }
   .grid, .form-grid { grid-template-columns:1fr; }
   .brand h1 { font-size:22px; }
+  .offer-min { flex-wrap:nowrap; justify-content:space-between; padding:11px 12px; gap:8px; }
+  .offer-min-label { font-size:14px; letter-spacing:.02em; }
+  .offer-min-badge { font-size:14px; padding:6px 11px; }
 }
 "#;
 
@@ -3374,7 +3379,7 @@ fn App() -> impl IntoView {
             </Show>
 
             <Show when=move || page.get() == "home">
-            <p class="offer-min" role="note">"Minimum subscription: 5,000 RLUSD"</p>
+            <p class="offer-min" role="note"><span class="offer-min-label">"MINIMUM SUBSCRIPTION"</span><span class="offer-min-badge">"5,000 RLUSD"</span></p>
             <section class="alert">
                 <div class="tri"></div>
                 <div>
